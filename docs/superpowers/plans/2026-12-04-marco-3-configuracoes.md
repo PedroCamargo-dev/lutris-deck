@@ -1956,6 +1956,29 @@ fn target_for_game_rejects_path_outside_config_root() {
 }
 
 #[test]
+fn target_for_game_rejects_database_file_even_inside_data_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    let db = dir.path().join("lutris/pga.db");
+    write_game_db(dir.path(), Some(db.to_str().unwrap()));
+
+    let result = resolve_target(&paths, &ConfigScope::Game { game_id: 1 });
+    assert!(matches!(result, Err(LutrisError::InvalidPath(_))));
+}
+
+#[test]
+fn system_target_accepts_discovered_data_dir_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths = paths_with_config(dir.path());
+    let data_system = dir.path().join("lutris/system.yml");
+    std::fs::write(&data_system, "system: {}\n").unwrap();
+    paths.system_yml = Some(data_system.clone());
+
+    let target = resolve_target(&paths, &ConfigScope::System).unwrap();
+    assert_eq!(target.path, std::fs::canonicalize(&data_system).unwrap());
+}
+
+#[test]
 fn target_for_game_uses_only_game_file_and_runner_sections() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_with_config(dir.path());
@@ -2009,14 +2032,17 @@ Expected: FAIL — funções não existem.
 - [ ] **Step 3: Implement the core functions**
 
 `resolve_target`:
-- `System`: `path = system_yml_target()`; `ensure_inside(config_root(), &path)`; `level = System`; `runner = None`; `runner_path = None`; `system_path = path.clone()`; `sections = ["system"]`.
-- `Runner`: valide o slug; `path = runner_config_target(runner)`; `ensure_inside`; `system_path = ensure_inside(system_yml_target())`; `runner_path = Some(path.clone())`; `sections = [runner, "system"]`.
-- `Game`: `Library::open(paths.clone())?.game(id)?`; `config_path` obrigatório → `ConfigNotFound`; `path = ensure_inside(config_root(), Path::new(config_path))`; `runner = game.runner`; `runner_path = runner.and_then(|r| paths.runner_config_target(r)).and_then(|p| ensure_inside(config_root(), &p).ok())`; `system_path`; `sections = ["game", runner?, "system"]`.
-- `ensure_inside(root, path)`:
+- `System`: `path = system_yml_target()`; exija `path.file_name() == Some("system.yml")` e `ensure_inside_any(&config_roots(paths), &path)`; `level = System`; `runner = None`; `runner_path = None`; `system_path = path.clone()`; `sections = ["system"]`.
+- `Runner`: valide o slug; `path = runner_config_target(runner)`; exija que o pai termine em `runners` e `ensure_inside(paths.config_root(), &path)`; `system_path = system_yml_target()` com a mesma validação do escopo System; `runner_path = Some(path.clone())`; `sections = [runner, "system"]`.
+- `Game`: `Library::open(paths.clone())?.game(id)?`; `config_path` obrigatório → `ConfigNotFound`; `path = ensure_inside_any(&game_roots(paths), Path::new(config_path))`; `runner = game.runner`; `runner_path = runner.and_then(|r| paths.runner_config_target(r)).and_then(|p| ensure_inside(paths.config_root(), &p).ok())`; `system_path` validado como no escopo System; `sections = ["game", runner?, "system"]`.
+- `config_roots(paths)` = `[paths.config_root(), paths.data_dir.clone()]`; usado só para `system.yml` (o arquivo pode legitimamente morar no data dir quando `config_dir` existe).
+- `game_roots(paths)` = `[paths.games_dir, Some(config_root/games), Some(data_dir/games)]` deduplicado e existente/possível; `ensure_inside_any` exige que o `config_path` esteja sob uma pasta `games/`, não apenas sob `config_root` — assim um `configpath` malicioso apontando para `pga.db` é recusado.
+- `ensure_inside_any(roots: &[PathBuf], path: &Path)`:
   - se `path` existe, primeiro `symlink_metadata(path)`; se `file_type().is_symlink()` → `LutrisError::ConfigSymlink` (não resolva o link);
-  - então `canonicalize(path)` e `canonicalize(root)`; exija `starts_with`; devolva o canônico;
-  - se não existe, rejeite `Component::ParentDir` e exija `path.starts_with(root)`; devolva o path.
+  - então `canonicalize(path)` e `canonicalize` de cada root; exija `starts_with` de pelo menos um; devolva o canônico;
+  - se não existe, rejeite `Component::ParentDir` e exija `path.starts_with(root)` de pelo menos um; devolva o path.
   - qualquer outra falha → `LutrisError::InvalidPath`.
+- `ensure_inside(root, path)` = açúcar para `ensure_inside_any(std::slice::from_ref(root), path)`.
 
 `read_layers`: use um helper `load_mapping(path)` que devolve `Mapping::new()` para arquivo ausente/vazio/`Null` e erro se a raiz não for mapa. Preencha `local`, `runner` (se `runner_path` existir), `system`; `exists`/`hash` do arquivo local.
 
