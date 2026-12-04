@@ -14,6 +14,12 @@ use lutris_core::db::Library;
 use lutris_core::launch::{append_session, session_stats, sessions_path, spawn_script, terminate_group};
 use lutris_core::model::{EnvironmentInfo, Game, GamepadStatus, HomeData, SessionRecord, SessionStats};
 use lutris_core::paths::LutrisPaths;
+use lutris_core::schema::{self, SchemaResponse};
+use lutris_core::settings::{
+    ConfigApplyResult, ConfigChange, ConfigScope, ConfigView, JournalEntry, RawConfig,
+    apply_changes, build_view, defaults_for, pick_defs, read_journal, read_layers, read_raw,
+    resolve_target, save_raw, undo_last, with_config_lock,
+};
 use lutris_core::{LutrisError, Result};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -30,6 +36,7 @@ struct RunningGame {
 struct AppState {
     paths: Mutex<LutrisPaths>,
     running: Mutex<Option<RunningGame>>,
+    schema: Mutex<Option<SchemaResponse>>,
     gamepad: gamepad::GamepadState,
     stopped: AtomicBool,
 }
@@ -515,6 +522,202 @@ fn open_path(path: String) -> Result<()> {
         .map_err(|error| LutrisError::Process(format!("não foi possível abrir o caminho: {error}")))
 }
 
+// ---------------------------------------------------------------------------
+// Configuração (system.yml, runners e arquivo do jogo)
+// ---------------------------------------------------------------------------
+
+/// Runners citados no `pga.db`, usados para decidir o que o schema extrai.
+fn db_runners(paths: &LutrisPaths) -> Vec<String> {
+    Library::open(paths.clone())
+        .and_then(|library| library.games())
+        .map(|games| games.into_iter().filter_map(|game| game.runner).collect())
+        .unwrap_or_default()
+}
+
+fn schema_cache_path() -> PathBuf {
+    LutrisPaths::deck_cache_dir().join("lutris-schema.json")
+}
+
+fn journal_path() -> PathBuf {
+    LutrisPaths::deck_data_dir().join("config-journal.jsonl")
+}
+
+fn config_backup_dir() -> PathBuf {
+    LutrisPaths::deck_data_dir().join("backups/config")
+}
+
+fn config_lock_path() -> PathBuf {
+    LutrisPaths::deck_cache_dir().join("config.lock")
+}
+
+/// Devolve o schema em cache, extraindo quando ainda não houver resposta.
+///
+/// O mutex é segurado durante a extração de propósito: chamadas concorrentes
+/// não rodam o Python duas vezes nem recebem respostas diferentes. O cache em
+/// memória também evita reler o JSON a cada troca de tela.
+fn ensure_schema(app: &AppHandle, paths: &LutrisPaths, force: bool) -> SchemaResponse {
+    let state = app.state::<AppState>();
+    let mut cache = state.schema.lock().unwrap();
+    if !force {
+        if let Some(schema) = cache.as_ref() {
+            return schema.clone();
+        }
+    }
+
+    let schema = schema::load_or_extract(paths, &db_runners(paths), force, &schema_cache_path());
+    *cache = Some(schema.clone());
+    schema
+}
+
+/// Monta a `ConfigView` do escopo: schema, alvo, camadas, opções e defaults.
+fn build_config_view(
+    app: &AppHandle,
+    paths: &LutrisPaths,
+    scope: &ConfigScope,
+) -> Result<ConfigView> {
+    let schema = ensure_schema(app, paths, false);
+    let target = resolve_target(paths, scope)?;
+    let layers = read_layers(&target)?;
+    let defs = pick_defs(&schema, target.level, target.runner.as_deref());
+    let defaults = defaults_for(&schema, target.runner.as_deref());
+    let mut view = build_view(&target, &defs, &defaults, &layers)?;
+    view.degraded = schema.degraded;
+    view.note = schema.reason.clone();
+    Ok(view)
+}
+
+/// Recusa escrita enquanto o Lutris estiver aberto (ele reescreveria por cima).
+fn write_guard(paths: &LutrisPaths) -> Result<()> {
+    if paths.lutris_running() {
+        Err(LutrisError::LutrisRunningConfig)
+    } else {
+        Ok(())
+    }
+}
+
+/// Junta a entrada do journal à view recalculada depois da escrita.
+fn config_result(
+    app: &AppHandle,
+    paths: &LutrisPaths,
+    scope: &ConfigScope,
+    entry: JournalEntry,
+) -> Result<ConfigApplyResult> {
+    let view = build_config_view(app, paths, scope)?;
+    Ok(ConfigApplyResult { entry, view })
+}
+
+#[tauri::command]
+async fn get_config_schema(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: Option<bool>,
+) -> Result<SchemaResponse> {
+    let paths = state.paths.lock().unwrap().clone();
+    let force = force.unwrap_or(false);
+    let handle = app.clone();
+    let extraction =
+        tauri::async_runtime::spawn_blocking(move || ensure_schema(&handle, &paths, force));
+
+    match extraction.await {
+        Ok(schema) => Ok(schema),
+        Err(_) => Ok(schema::degraded_schema(&[], "tarefa do schema falhou")),
+    }
+}
+
+#[tauri::command]
+async fn get_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scope: ConfigScope,
+) -> Result<ConfigView> {
+    let paths = state.paths.lock().unwrap().clone();
+
+    tauri::async_runtime::spawn_blocking(move || build_config_view(&app, &paths, &scope))
+        .await
+        .map_err(|error| LutrisError::Process(format!("tarefa da configuração falhou: {error}")))?
+}
+
+#[tauri::command]
+fn apply_config_changes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scope: ConfigScope,
+    changes: Vec<ConfigChange>,
+    expected_hash: String,
+) -> Result<ConfigApplyResult> {
+    let paths = state.paths.lock().unwrap().clone();
+    let target = resolve_target(&paths, &scope)?;
+
+    let entry = with_config_lock(&config_lock_path(), || {
+        apply_changes(
+            &target,
+            &changes,
+            &expected_hash,
+            &journal_path(),
+            &config_backup_dir(),
+            || write_guard(&paths),
+        )
+    })?;
+
+    config_result(&app, &paths, &scope, entry)
+}
+
+#[tauri::command]
+fn get_raw_config(state: State<'_, AppState>, scope: ConfigScope) -> Result<RawConfig> {
+    let paths = state.paths.lock().unwrap().clone();
+    read_raw(&resolve_target(&paths, &scope)?)
+}
+
+#[tauri::command]
+fn save_raw_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scope: ConfigScope,
+    text: String,
+    expected_hash: String,
+) -> Result<ConfigApplyResult> {
+    let paths = state.paths.lock().unwrap().clone();
+    let target = resolve_target(&paths, &scope)?;
+
+    let entry = with_config_lock(&config_lock_path(), || {
+        save_raw(
+            &target,
+            &text,
+            &expected_hash,
+            &journal_path(),
+            &config_backup_dir(),
+            || write_guard(&paths),
+        )
+    })?;
+
+    config_result(&app, &paths, &scope, entry)
+}
+
+#[tauri::command]
+fn get_config_history(state: State<'_, AppState>, scope: ConfigScope) -> Result<Vec<JournalEntry>> {
+    let paths = state.paths.lock().unwrap().clone();
+    let target = resolve_target(&paths, &scope)?;
+    read_journal(&journal_path(), &target.path.to_string_lossy())
+}
+
+#[tauri::command]
+fn undo_last_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scope: ConfigScope,
+) -> Result<ConfigApplyResult> {
+    let paths = state.paths.lock().unwrap().clone();
+    let target = resolve_target(&paths, &scope)?;
+    let journal = journal_path();
+    let backups = config_backup_dir();
+
+    let entry = with_config_lock(&config_lock_path(), || {
+        undo_last(&target, &journal, &backups, || write_guard(&paths))
+    })?;
+
+    config_result(&app, &paths, &scope, entry)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -527,6 +730,7 @@ pub fn run() {
             app.manage(AppState {
                 paths: Mutex::new(paths),
                 running: Mutex::new(None),
+                schema: Mutex::new(None),
                 gamepad: gamepad.clone(),
                 stopped: AtomicBool::new(false),
             });
@@ -563,6 +767,13 @@ pub fn run() {
             open_in_lutris,
             open_installer,
             open_path,
+            get_config_schema,
+            get_config,
+            apply_config_changes,
+            get_raw_config,
+            save_raw_config,
+            get_config_history,
+            undo_last_config,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Lutris Deck");

@@ -4,9 +4,11 @@ use std::path::Path;
 
 use lutris_core::error::LutrisError;
 use lutris_core::paths::{LutrisPaths, is_valid_runner_slug};
+use lutris_core::schema::{RunnerSchema, SchemaResponse};
 use lutris_core::settings::{
     ConfigChange, ConfigEntry, ConfigLayers, ConfigLevel, ConfigScope, ConfigTarget, OptionDef,
-    Origin, apply_changes, build_view, read_journal, read_raw, save_raw, undo_last,
+    Origin, apply_changes, build_view, defaults_for, pick_defs, read_journal, read_layers,
+    read_raw, resolve_target, save_raw, undo_last, with_config_lock,
 };
 use serde_json::{Value, json};
 use serde_yaml::Mapping;
@@ -1274,4 +1276,197 @@ fn journal_failure_preserves_comment_only_raw_target() {
 
     assert!(result.is_err());
     assert_eq!(std::fs::read(&target.path).unwrap(), before);
+}
+
+fn paths_with_config(root: &Path) -> LutrisPaths {
+    let data = root.join("lutris");
+    std::fs::create_dir_all(data.join("config/runners")).unwrap();
+    std::fs::create_dir_all(data.join("config/games")).unwrap();
+    std::fs::create_dir_all(data.join("runners")).unwrap();
+    std::fs::write(data.join("config/system.yml"), "system: {}\n").unwrap();
+    LutrisPaths {
+        data_dir: data.clone(),
+        config_dir: Some(data.join("config")),
+        db_path: data.join("pga.db"),
+        games_dir: Some(data.join("config/games")),
+        runners_dir: Some(data.join("runners")),
+        coverart_dir: None,
+        banners_dir: None,
+        system_yml: Some(data.join("config/system.yml")),
+        flatpak: false,
+    }
+}
+
+fn write_game_db(root: &Path, configpath: Option<&str>) {
+    let db = rusqlite::Connection::open(root.join("lutris/pga.db")).unwrap();
+    db.execute_batch(
+        r#"
+        CREATE TABLE games (
+            id INTEGER PRIMARY KEY, name TEXT, sortname TEXT, slug TEXT,
+            installer_slug TEXT, parent_slug TEXT, platform TEXT, runner TEXT,
+            executable TEXT, directory TEXT, updated DATETIME, lastplayed INTEGER,
+            installed INTEGER, installed_at INTEGER, year INTEGER, configpath TEXT,
+            has_custom_banner INTEGER, has_custom_icon INTEGER,
+            has_custom_coverart_big INTEGER, playtime REAL, service TEXT,
+            service_id TEXT, discord_id TEXT
+        );
+        "#,
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO games (id, name, slug, runner, installed, configpath) VALUES (1, 'Alpha', 'alpha', 'wine', 1, ?1)",
+        [configpath],
+    )
+    .unwrap();
+}
+
+fn opt(section: &str, option: &str) -> OptionDef {
+    OptionDef {
+        section: section.into(),
+        option: option.into(),
+        kind: "bool".into(),
+        label: option.into(),
+        help: String::new(),
+        group: "Geral".into(),
+        default: None,
+        choices: None,
+        advanced: false,
+        dynamic_default: false,
+        dynamic_choices: false,
+    }
+}
+
+fn schema_fixture() -> SchemaResponse {
+    SchemaResponse {
+        schema_version: 1,
+        lutris_version: Some("0.5.22".into()),
+        generated_at: 0,
+        degraded: false,
+        reason: None,
+        system: vec![opt("system", "gamemode")],
+        system_defaults: [("gamemode".into(), serde_json::json!(true))].into(),
+        system_defaults_by_runner: [(
+            "wine".into(),
+            [("gamemode".into(), serde_json::json!(false))].into(),
+        )]
+        .into(),
+        runners: vec![RunnerSchema {
+            slug: "wine".into(),
+            label: "Wine".into(),
+            game: vec![opt("game", "exe")],
+            runner: vec![opt("wine", "dxvk")],
+            error: None,
+        }],
+    }
+}
+
+#[test]
+fn defaults_for_uses_runner_override() {
+    let schema = schema_fixture();
+    assert_eq!(
+        defaults_for(&schema, Some("wine"))["gamemode"],
+        serde_json::json!(false)
+    );
+    assert_eq!(
+        defaults_for(&schema, None)["gamemode"],
+        serde_json::json!(true)
+    );
+}
+
+#[test]
+fn pick_defs_for_game_includes_game_runner_and_system() {
+    let schema = schema_fixture();
+    let defs = pick_defs(&schema, ConfigLevel::Game, Some("wine"));
+    let names: Vec<&str> = defs.iter().map(|d| d.option.as_str()).collect();
+    assert_eq!(names, vec!["exe", "dxvk", "gamemode"]);
+}
+
+#[test]
+fn target_for_game_requires_config_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    write_game_db(dir.path(), None);
+
+    let result = resolve_target(&paths, &ConfigScope::Game { game_id: 1 });
+    assert!(matches!(result, Err(LutrisError::ConfigNotFound(_))));
+}
+
+#[test]
+fn target_for_game_rejects_path_outside_config_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    let outside = dir.path().join("outside.yml");
+    std::fs::write(&outside, "game: {}\n").unwrap();
+    write_game_db(dir.path(), Some(outside.to_str().unwrap()));
+
+    let result = resolve_target(&paths, &ConfigScope::Game { game_id: 1 });
+    assert!(matches!(result, Err(LutrisError::InvalidPath(_))));
+}
+
+#[test]
+fn target_for_game_rejects_database_file_even_inside_data_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    let db = dir.path().join("lutris/pga.db");
+    write_game_db(dir.path(), Some(db.to_str().unwrap()));
+
+    let result = resolve_target(&paths, &ConfigScope::Game { game_id: 1 });
+    assert!(matches!(result, Err(LutrisError::InvalidPath(_))));
+}
+
+#[test]
+fn system_target_accepts_discovered_data_dir_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths = paths_with_config(dir.path());
+    let data_system = dir.path().join("lutris/system.yml");
+    std::fs::write(&data_system, "system: {}\n").unwrap();
+    paths.system_yml = Some(data_system.clone());
+
+    let target = resolve_target(&paths, &ConfigScope::System).unwrap();
+    assert_eq!(target.path, std::fs::canonicalize(&data_system).unwrap());
+}
+
+#[test]
+fn target_for_game_uses_only_game_file_and_runner_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    let game = dir.path().join("lutris/config/games/alpha.yml");
+    std::fs::write(&game, "game: {}\n").unwrap();
+    write_game_db(dir.path(), Some(game.to_str().unwrap()));
+
+    let target = resolve_target(&paths, &ConfigScope::Game { game_id: 1 }).unwrap();
+    assert_eq!(target.level, ConfigLevel::Game);
+    assert_eq!(target.path, std::fs::canonicalize(&game).unwrap());
+    assert_eq!(target.runner.as_deref(), Some("wine"));
+    assert_eq!(target.sections, vec!["game", "wine", "system"]);
+    assert!(target.system_path.ends_with("config/system.yml"));
+}
+
+#[test]
+fn read_layers_hashes_missing_file_as_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    let target = resolve_target(&paths, &ConfigScope::Runner { runner: "wine".into() }).unwrap();
+    let layers = read_layers(&target).unwrap();
+    assert!(!layers.exists);
+    assert_eq!(layers.hash, lutris_core::settings::sha256_hex(b""));
+}
+
+#[test]
+fn with_config_lock_rejects_second_writer() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = dir.path().join("config.lock");
+    let result = with_config_lock(&lock, || with_config_lock(&lock, || Ok(())));
+    assert!(matches!(result, Err(LutrisError::ConfigLocked)));
+}
+
+#[test]
+fn lock_file_is_0600() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = dir.path().join("config.lock");
+    with_config_lock(&lock, || Ok(())).unwrap();
+    assert_eq!(
+        std::fs::metadata(&lock).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
 }

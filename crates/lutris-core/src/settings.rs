@@ -11,8 +11,9 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use chrono::Utc;
@@ -25,7 +26,10 @@ use crate::config::{
     atomic_write_with_backup, backup_current, remove_with_backup, restore_backup,
     restore_bytes_atomic,
 };
+use crate::db::Library;
 use crate::error::{LutrisError, Result};
+use crate::paths::{LutrisPaths, is_valid_runner_slug};
+use crate::schema::SchemaResponse;
 
 /// Escopo de configuração que a UI pode abrir.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -212,6 +216,310 @@ pub struct ConfigApplyResult {
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Resolve o escopo pedido pela UI no arquivo que será editado.
+///
+/// Esta é a única porta de entrada para escrita: todo caminho devolvido aqui já
+/// passou pelas raízes permitidas e pela recusa de links simbólicos. Um
+/// `configpath` vindo do `pga.db` é dado não confiável e precisa morrer aqui,
+/// antes de qualquer leitura ou gravação.
+pub fn resolve_target(paths: &LutrisPaths, scope: &ConfigScope) -> Result<ConfigTarget> {
+    match scope {
+        ConfigScope::System => {
+            let path = system_target(paths)?;
+            Ok(ConfigTarget {
+                scope: scope.clone(),
+                path: path.clone(),
+                level: ConfigLevel::System,
+                runner: None,
+                runner_path: None,
+                system_path: path,
+                sections: vec!["system".into()],
+            })
+        }
+        ConfigScope::Runner { runner } => {
+            let path = runner_target(paths, runner)?;
+            let system_path = system_target(paths)?;
+            Ok(ConfigTarget {
+                scope: scope.clone(),
+                path: path.clone(),
+                level: ConfigLevel::Runner,
+                runner: Some(runner.clone()),
+                runner_path: Some(path),
+                system_path,
+                sections: vec![runner.clone(), "system".into()],
+            })
+        }
+        ConfigScope::Game { game_id } => {
+            let game = Library::open(paths.clone())?.game(*game_id)?;
+            let config_path = game.config_path.as_deref().ok_or_else(|| {
+                LutrisError::ConfigNotFound(format!(
+                    "o jogo {game_id} (\"{}\") não tem arquivo de configuração",
+                    game.name
+                ))
+            })?;
+            let path = ensure_inside_any(&game_roots(paths), Path::new(config_path))?;
+            let runner = game.runner.clone();
+            // A config do runner é só uma camada de leitura: se ela não estiver
+            // sob `config_root`, o alvo continua válido sem a camada.
+            let runner_path = runner
+                .as_deref()
+                .and_then(|runner| paths.runner_config_target(runner))
+                .and_then(|path| ensure_inside(&paths.config_root(), &path).ok());
+            let system_path = system_target(paths)?;
+
+            let mut sections = vec!["game".to_string()];
+            if let Some(runner) = &runner {
+                sections.push(runner.clone());
+            }
+            sections.push("system".to_string());
+
+            Ok(ConfigTarget {
+                scope: scope.clone(),
+                path,
+                level: ConfigLevel::Game,
+                runner,
+                runner_path,
+                system_path,
+                sections,
+            })
+        }
+    }
+}
+
+/// Raízes de onde o `system.yml` pode ser lido.
+///
+/// O Lutris mantém o arquivo em `CONFIG_DIR`, mas quando `CONFIG_DIR` existe e
+/// ainda assim o arquivo foi descoberto em `DATA_DIR`, ele é legítimo. Fora
+/// dessas duas raízes nada é aceito.
+fn config_roots(paths: &LutrisPaths) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    push_unique(&mut roots, paths.config_root());
+    push_unique(&mut roots, paths.data_dir.clone());
+    roots
+}
+
+/// Raízes de onde a config de um jogo pode vir: sempre uma pasta `games/`.
+///
+/// Comparar somente com `config_root` aceitaria `pga.db` (e qualquer outro
+/// arquivo do Lutris) como configuração de jogo. Exigir uma raiz `games/`
+/// fecha esse caminho.
+fn game_roots(paths: &LutrisPaths) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(dir) = &paths.games_dir {
+        push_unique(&mut roots, dir.clone());
+    }
+    push_unique(&mut roots, paths.config_root().join("games"));
+    push_unique(&mut roots, paths.data_dir.join("games"));
+    roots
+}
+
+fn push_unique(roots: &mut Vec<PathBuf>, root: PathBuf) {
+    if !roots.contains(&root) {
+        roots.push(root);
+    }
+}
+
+/// Destino do `system.yml`, validado contra as raízes permitidas.
+fn system_target(paths: &LutrisPaths) -> Result<PathBuf> {
+    let path = paths.system_yml_target();
+    if path.file_name().and_then(|name| name.to_str()) != Some("system.yml") {
+        return Err(outside_roots(&path));
+    }
+    ensure_inside_any(&config_roots(paths), &path)
+}
+
+/// Destino do `<runner>.yml`, exigindo a pasta `runners/`.
+fn runner_target(paths: &LutrisPaths, runner: &str) -> Result<PathBuf> {
+    if !is_valid_runner_slug(runner) {
+        return Err(outside_roots(Path::new(runner)));
+    }
+    let path = paths
+        .runner_config_target(runner)
+        .ok_or_else(|| outside_roots(Path::new(runner)))?;
+    if path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        != Some("runners")
+    {
+        return Err(outside_roots(&path));
+    }
+    ensure_inside(&paths.config_root(), &path)
+}
+
+fn ensure_inside(root: &Path, path: &Path) -> Result<PathBuf> {
+    ensure_inside_any(&[root.to_path_buf()], path)
+}
+
+/// Confere que `path` está sob uma das `roots`, devolvendo o caminho canônico.
+///
+/// Para alvos existentes o link simbólico é recusado **antes** de resolver o
+/// caminho, e a comparação usa os dois lados canônicos. Para alvos ainda
+/// inexistentes (YAML que a UI vai criar) a comparação é lexical e `..` é
+/// rejeitado. Qualquer outro erro vira `InvalidPath`: o chamador nunca recebe
+/// um caminho que não pôde ser verificado.
+fn ensure_inside_any(roots: &[PathBuf], path: &Path) -> Result<PathBuf> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() {
+                return Err(LutrisError::ConfigSymlink);
+            }
+            let canonical = std::fs::canonicalize(path).map_err(|error| {
+                LutrisError::InvalidPath(format!("{}: {error}", path.display()))
+            })?;
+            let allowed = roots.iter().any(|root| {
+                std::fs::canonicalize(root)
+                    .map(|root| canonical.starts_with(root))
+                    .unwrap_or(false)
+            });
+            if allowed {
+                Ok(canonical)
+            } else {
+                Err(outside_roots(path))
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if path
+                .components()
+                .any(|component| matches!(component, Component::ParentDir))
+            {
+                return Err(outside_roots(path));
+            }
+            if roots.iter().any(|root| path.starts_with(root)) {
+                Ok(path.to_path_buf())
+            } else {
+                Err(outside_roots(path))
+            }
+        }
+        Err(error) => Err(LutrisError::InvalidPath(format!(
+            "{}: {error}",
+            path.display()
+        ))),
+    }
+}
+
+fn outside_roots(path: &Path) -> LutrisError {
+    LutrisError::InvalidPath(format!(
+        "{} não está dentro de uma raiz de configuração permitida",
+        path.display()
+    ))
+}
+
+/// Lê as três camadas do alvo: `system.yml`, config do runner e arquivo local.
+///
+/// `exists`/`hash` descrevem apenas o arquivo local, que é o que a UI edita e o
+/// que o hash esperado protege. Arquivo ausente vira mapa vazio e hash de
+/// `b""`, permitindo criar o YAML pelo mesmo contrato.
+pub fn read_layers(target: &ConfigTarget) -> Result<ConfigLayers> {
+    let (exists, local_bytes) = read_target(target)?;
+    let mut layers = ConfigLayers {
+        local: parse_root(&local_bytes)?,
+        exists,
+        hash: sha256_hex(&local_bytes),
+        ..ConfigLayers::default()
+    };
+
+    if let Some(runner_path) = &target.runner_path {
+        layers.runner = load_mapping(runner_path)?;
+    }
+    layers.system = load_mapping(&target.system_path)?;
+
+    Ok(layers)
+}
+
+/// Lê um YAML de camada herdada: ausente/vazio/`null` vira mapa vazio.
+fn load_mapping(path: &Path) -> Result<Mapping> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(LutrisError::ConfigSymlink);
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Mapping::new()),
+        Err(error) => return Err(error.into()),
+    }
+
+    match std::fs::read(path) {
+        Ok(bytes) => parse_root(&bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Mapping::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Opções do schema que pertencem ao nível editado.
+///
+/// Um runner desconhecido não invalida o alvo: sobra o catálogo de sistema.
+pub fn pick_defs(
+    schema: &SchemaResponse,
+    level: ConfigLevel,
+    runner: Option<&str>,
+) -> Vec<OptionDef> {
+    let mut defs = Vec::new();
+    if let Some(schema_runner) = runner.and_then(|runner| {
+        schema
+            .runners
+            .iter()
+            .find(|schema_runner| schema_runner.slug == runner)
+    }) {
+        match level {
+            ConfigLevel::System => {}
+            ConfigLevel::Runner => defs.extend(schema_runner.runner.iter().cloned()),
+            ConfigLevel::Game => {
+                defs.extend(schema_runner.game.iter().cloned());
+                defs.extend(schema_runner.runner.iter().cloned());
+            }
+        }
+    }
+    defs.extend(schema.system.iter().cloned());
+    defs
+}
+
+/// Defaults efetivos do sistema, com o override do runner por cima.
+pub fn defaults_for(schema: &SchemaResponse, runner: Option<&str>) -> BTreeMap<String, Value> {
+    let mut defaults = schema.system_defaults.clone();
+    if let Some(overrides) = runner.and_then(|runner| schema.system_defaults_by_runner.get(runner))
+    {
+        defaults.extend(overrides.clone());
+    }
+    defaults
+}
+
+/// Executa `f` segurando um lock exclusivo não bloqueante no arquivo dado.
+///
+/// O lock é do processo (flock), não um mutex: duas instâncias do Deck, ou um
+/// segundo comando na mesma instância, não escrevem o mesmo YAML ao mesmo
+/// tempo. O arquivo `0600` só marca a posse; o drop do `File` libera o lock.
+pub fn with_config_lock<T>(lock_path: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    if let Some(parent) = lock_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .mode(0o600)
+        .open(lock_path)?;
+    // O umask pode reduzir o modo pedido na criação; reaplicar é best-effort.
+    let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if locked != 0 {
+        let error = std::io::Error::last_os_error();
+        return match error.raw_os_error() {
+            Some(libc::EWOULDBLOCK) => Err(LutrisError::ConfigLocked),
+            _ => Err(error.into()),
+        };
+    }
+
+    let result = f();
+    drop(file);
+    result
 }
 
 /// Monta a `ConfigView` de um alvo a partir do schema e das camadas lidas.
