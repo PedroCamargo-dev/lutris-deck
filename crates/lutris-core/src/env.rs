@@ -35,6 +35,11 @@ pub const ALLOWED_ENV: &[&str] = &[
     "PIPEWIRE_RUNTIME_DIR",
     "SDL_VIDEODRIVER",
     "SDL_AUDIODRIVER",
+    // Necessárias quando o Lutris foi iniciado por um wrapper/Flatpak e o
+    // `python3` de extração precisa importar Gtk + runners. O script só lê o
+    // catálogo; não inicia jogos.
+    "LD_LIBRARY_PATH",
+    "GI_TYPELIB_PATH",
 ];
 
 /// Limpa o ambiente e reaplica somente a allowlist.

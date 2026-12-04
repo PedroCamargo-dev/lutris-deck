@@ -19,6 +19,7 @@ pub mod igdb;
 pub mod launch;
 pub mod model;
 pub mod paths;
+pub mod schema;
 pub mod settings;
 
 pub use error::{LutrisError, Result};
