@@ -769,3 +769,31 @@ fn readonly_directory_aborts_without_journal_and_preserves_original() {
     assert_eq!(std::fs::read(&target.path).unwrap(), before);
     assert!(!journal.exists());
 }
+
+#[test]
+fn journal_failure_rolls_back_applied_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game:\n  args: --old\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+    // Um diretório no lugar do arquivo de journal faz o append falhar depois do write.
+    let journal = root.join("journal-is-a-directory");
+    std::fs::create_dir_all(&journal).unwrap();
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--new"))],
+        &hash_of(&target.path),
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+}

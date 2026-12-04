@@ -21,7 +21,7 @@ use serde_json::Value;
 use serde_yaml::Mapping;
 use sha2::{Digest, Sha256};
 
-use crate::config::atomic_write_with_backup;
+use crate::config::{atomic_write_with_backup, remove_with_backup};
 use crate::error::{LutrisError, Result};
 
 /// Escopo de configuração que a UI pode abrir.
@@ -473,7 +473,7 @@ fn json_to_yaml(value: &Value) -> serde_yaml::Value {
 /// Desempata entradas do journal criadas no mesmo nanossegundo.
 static JOURNAL_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-/// Chave estável do escopo, usada no journal e nos nomes de backup.
+/// Chave estável do escopo, registrada no journal junto com cada escrita.
 pub fn scope_key(scope: &ConfigScope) -> String {
     match scope {
         ConfigScope::System => "system".to_string(),
@@ -487,7 +487,8 @@ pub fn scope_key(scope: &ConfigScope) -> String {
 /// Ordem das guardas: `guard()` (Lutris fechado) roda antes de qualquer I/O;
 /// depois o alvo é recusado se for link simbólico; por fim o hash esperado
 /// precisa bater com o conteúdo atual. Qualquer falha deixa o arquivo e o
-/// journal intactos (nenhuma escrita parcial, nenhuma entrada de journal).
+/// journal intactos: se o journal não puder ser anexado depois da escrita, o
+/// alvo é revertido. Assim `Err` sempre significa "nada mudou".
 pub fn apply_changes(
     target: &ConfigTarget,
     changes: &[ConfigChange],
@@ -573,19 +574,37 @@ pub fn apply_changes(
         undoes: None,
     };
 
-    append_journal(journal_path, &entry)?;
+    // `Err` precisa significar "nada mudou": se a entrada não puder ser
+    // registrada, desfaz a escrita antes de propagar o erro.
+    if let Err(journal_error) = append_journal(journal_path, &entry) {
+        let rollback = if existed {
+            atomic_write_with_backup(&target.path, &before_bytes, backup_dir).map(|_| ())
+        } else {
+            remove_with_backup(&target.path, backup_dir).map(|_| ())
+        };
+        return match rollback {
+            Ok(()) => Err(journal_error),
+            Err(rollback_error) => Err(LutrisError::Config(format!(
+                "journal falhou: {journal_error}; rollback falhou: {rollback_error}"
+            ))),
+        };
+    }
+
     Ok(entry)
 }
 
 /// Acrescenta uma entrada ao journal (uma linha JSON, arquivo `0600`).
 ///
-/// O diretório pai é criado se preciso. `mode(0o600)` só vale na criação, então
-/// o modo é reaplicado no handle já aberto para arquivos antigos (best-effort).
+/// O diretório pai é criado se preciso; quando o arquivo é criado agora, o
+/// diretório é sincronizado para que a entrada não se perca num crash.
+/// `mode(0o600)` só vale na criação, então o modo é reaplicado no handle já
+/// aberto para arquivos antigos (best-effort).
 pub fn append_journal(path: &Path, entry: &JournalEntry) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
 
+    let created = !path.exists();
     let mut line = serde_json::to_string(entry)
         .map_err(|error| LutrisError::Config(format!("entrada do journal inválida: {error}")))?;
     line.push('\n');
@@ -598,6 +617,15 @@ pub fn append_journal(path: &Path, entry: &JournalEntry) -> Result<()> {
     let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
     file.write_all(line.as_bytes())?;
     file.sync_all()?;
+
+    if created
+        && let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+
     Ok(())
 }
 
