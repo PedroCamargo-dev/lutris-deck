@@ -1,3 +1,4 @@
+mod deck_settings;
 mod gamepad;
 
 use std::path::{Path, PathBuf};
@@ -718,6 +719,25 @@ fn undo_last_config(
     config_result(&app, &paths, &scope, entry)
 }
 
+// ---------------------------------------------------------------------------
+// Ajustes do Deck (mapeamento do controle e comportamento)
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn get_deck_settings() -> deck_settings::DeckSettings {
+    deck_settings::load_deck_settings()
+}
+
+#[tauri::command]
+fn save_deck_settings(
+    state: State<'_, AppState>,
+    settings: deck_settings::DeckSettings,
+) -> Result<deck_settings::DeckSettings> {
+    let saved = deck_settings::save_deck_settings(&settings)?;
+    *state.gamepad.mapping.write().unwrap() = saved.controller.clone();
+    Ok(saved)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -774,6 +794,8 @@ pub fn run() {
             save_raw_config,
             get_config_history,
             undo_last_config,
+            get_deck_settings,
+            save_deck_settings,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Lutris Deck");

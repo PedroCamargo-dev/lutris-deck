@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use gilrs::{Axis, Button, EventType, Gilrs};
@@ -7,12 +7,19 @@ use lutris_core::GamepadStatus;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::deck_settings::{self, ControllerMap, PhysicalButton, map_button};
+
 /// Evento normalizado enviado à UI. A UI nunca fala com o `gilrs`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum GamepadMessage {
-    Nav { direction: String },
-    Button { button: String },
+    Nav {
+        direction: String,
+    },
+    Button {
+        button: String,
+        physical: PhysicalButton,
+    },
     /// Guide segurado com um jogo em execução: o Deck foi reaberto.
     Return,
     Connected {
@@ -22,7 +29,9 @@ pub enum GamepadMessage {
         product: Option<u16>,
     },
     Disconnected,
-    Unavailable { reason: String },
+    Unavailable {
+        reason: String,
+    },
 }
 
 #[derive(Clone)]
@@ -30,6 +39,9 @@ pub struct GamepadState {
     pub status: Arc<Mutex<GamepadStatus>>,
     /// Fica `true` enquanto um jogo roda: o Deck solta o controle.
     pub paused: Arc<AtomicBool>,
+    /// Mapeamento atual; a thread do `gilrs` lê a cada evento, então salvar
+    /// os ajustes aplica na hora, sem reiniciar o Deck.
+    pub mapping: Arc<RwLock<ControllerMap>>,
 }
 
 impl GamepadState {
@@ -37,6 +49,7 @@ impl GamepadState {
         Self {
             status: Arc::new(Mutex::new(GamepadStatus::default())),
             paused: Arc::new(AtomicBool::new(false)),
+            mapping: Arc::new(RwLock::new(deck_settings::load_deck_settings().controller)),
         }
     }
 }
@@ -117,11 +130,16 @@ fn run(app: AppHandle, state: GamepadState) {
                     }
                 }
                 EventType::ButtonPressed(button, _) => {
-                    if let Some(action) = button_action(button) {
+                    let mapped = {
+                        let mapping = state.mapping.read().unwrap();
+                        map_button(button, &mapping)
+                    };
+                    if let Some((action, physical)) = mapped {
                         let _ = app.emit(
                             "gamepad://event",
                             GamepadMessage::Button {
                                 button: action.to_string(),
+                                physical,
                             },
                         );
                     } else if let Some(direction) = dpad_press(button) {
@@ -219,23 +237,6 @@ fn refresh_status(gilrs: &Gilrs, status: &Arc<Mutex<GamepadStatus>>, app: &AppHa
         guard.name = None;
         guard.family = None;
     }
-}
-
-fn button_action(button: Button) -> Option<&'static str> {
-    Some(match button {
-        Button::South => "confirm",
-        Button::East => "back",
-        Button::North => "context",
-        Button::West => "secondary",
-        Button::Start => "menu",
-        Button::Select => "view",
-        Button::LeftTrigger2 => "lb",
-        Button::RightTrigger2 => "rb",
-        Button::LeftTrigger => "lt",
-        Button::RightTrigger => "rt",
-        Button::Mode => "guide",
-        _ => return None,
-    })
 }
 
 fn dpad_press(button: Button) -> Option<&'static str> {
