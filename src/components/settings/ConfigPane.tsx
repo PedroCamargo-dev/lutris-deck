@@ -132,6 +132,23 @@ export const ConfigPane = forwardRef<
   );
 
   const removeEntry = (entry: ConfigEntry) => {
+    const envEntry = entry.section === "system" && entry.option === "env";
+    if (envEntry) {
+      setDraft((current) => {
+        let next = new Map(current);
+        for (const [key, change] of current) {
+          if (change.section === entry.section && change.key === entry.option) {
+            next.delete(key);
+          }
+        }
+        if (entry.local !== null && entry.local !== undefined) {
+          next = setDraftChange(next, changeFor(entry, null, true));
+        }
+        return next;
+      });
+      return;
+    }
+
     const key = entryDraftKey(entry);
     if (draft.has(key) && (entry.local === null || entry.local === undefined)) {
       setDraft((current) => removeDraftChange(current, key));
@@ -360,7 +377,9 @@ export const ConfigPane = forwardRef<
           choices={choiceEntry.choices ?? []}
           current={resolveValue(choiceEntry, draft).value}
           allowCustom={
-            choiceEntry.dynamicChoices || !choiceEntry.choices?.length
+            choiceEntry.kind === "choiceWithEntry" ||
+            choiceEntry.dynamicChoices ||
+            !choiceEntry.choices?.length
           }
           onPick={(value) => {
             setChange(changeFor(choiceEntry, value));
@@ -408,6 +427,7 @@ export const ConfigPane = forwardRef<
         <DiffModal
           rows={buildDiff(view, draft)}
           saving={saving}
+          blockedReason={blocked ? "Feche o Lutris para salvar." : undefined}
           onConfirm={() => void save()}
           onClose={() => setDiffOpen(false)}
         />
@@ -421,6 +441,7 @@ export const ConfigPane = forwardRef<
           onConfirm={() => {
             discardDraft();
             setStale(false);
+            setDiffOpen(false);
             void load();
           }}
           onCancel={() => setStale(false)}

@@ -65,17 +65,23 @@ export function OptionControl({
   onPickPath: () => void;
 }) {
   if (entry.kind === "bool") {
+    const inherited =
+      isUnset(value) ||
+      (!dirty && (entry.local === null || entry.local === undefined));
     return (
       <button
         type="button"
         role="switch"
         aria-checked={Boolean(value)}
         aria-label={entry.label}
-        className={`option-toggle ${value ? "is-on" : ""} ${dirty ? "is-dirty" : ""}`}
+        className={`option-toggle ${value ? "is-on" : ""} ${
+          inherited ? "is-unset" : ""
+        } ${dirty ? "is-dirty" : ""}`}
         data-focusable
         onClick={() => onToggle(!value)}
       >
         {value ? "Ligado" : "Desligado"}
+        {inherited && <span className="option-toggle__inherited">herdado</span>}
       </button>
     );
   }

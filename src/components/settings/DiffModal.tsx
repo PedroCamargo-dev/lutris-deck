@@ -4,15 +4,18 @@ import type { DiffRow } from "../../lib/settings-draft";
 export function DiffModal({
   rows,
   saving,
+  blockedReason,
   onConfirm,
   onClose,
 }: {
   rows: DiffRow[];
   saving: boolean;
+  blockedReason?: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const blocked = Boolean(blockedReason);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -67,6 +70,9 @@ export function DiffModal({
         </div>
 
         <div className="modal-actions">
+          {blockedReason && (
+            <p className="modal-hint modal-hint--warn">{blockedReason}</p>
+          )}
           <button
             type="button"
             className="btn"
@@ -81,7 +87,7 @@ export function DiffModal({
             type="button"
             className="btn btn--primary"
             data-focusable
-            disabled={saving || rows.length === 0}
+            disabled={saving || blocked || rows.length === 0}
             onClick={onConfirm}
           >
             {saving ? "Salvando…" : "Aplicar"}

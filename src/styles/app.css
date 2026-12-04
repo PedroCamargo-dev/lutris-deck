@@ -2780,6 +2780,20 @@
   box-shadow: 0 0 0 1px rgba(242, 196, 92, 0.18) inset;
 }
 
+.option-toggle.is-unset {
+  border-style: dashed;
+  color: var(--paper-mute);
+}
+
+.option-toggle__inherited {
+  margin-left: 7px;
+  color: var(--paper-mute);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  opacity: 0.9;
+}
+
 .option-toggle:hover {
   border-color: var(--line-strong);
 }
@@ -2889,6 +2903,11 @@
   color: var(--paper-mute);
   font-size: 12.5px;
   line-height: 1.55;
+}
+
+.modal-hint--warn {
+  margin-right: auto;
+  color: var(--warn);
 }
 
 .modal-path {
@@ -3002,6 +3021,9 @@
 }
 
 .diff-row__before {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   color: var(--paper-mute);
   text-decoration: line-through;
   text-decoration-color: rgba(245, 241, 232, 0.35);
@@ -3012,6 +3034,9 @@
 }
 
 .diff-row__after {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   color: var(--ok);
 }
 
@@ -3033,7 +3058,7 @@
 
 .mapping-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr) auto auto;
   align-items: center;
   gap: 8px 10px;
   padding: 8px 10px;
@@ -3060,8 +3085,31 @@
 }
 
 .mapping-row__key {
+  grid-column: 1;
   color: var(--paper);
   font-weight: 600;
+}
+
+.mapping-row__key--static {
+  cursor: default;
+}
+
+.mapping-row__arrow {
+  grid-column: 2;
+  color: var(--paper-mute);
+}
+
+.mapping-row__value {
+  grid-column: 3;
+  display: block;
+}
+
+.mapping-row .origin {
+  grid-column: 4;
+}
+
+.mapping-row__remove {
+  grid-column: 5;
 }
 
 .mapping-row__key:hover,
@@ -3069,17 +3117,13 @@
   border-color: var(--line-strong);
 }
 
-.mapping-row__value {
-  display: block;
+.mapping-row__key--static:hover {
+  border-color: transparent;
 }
 
 .mapping-row__empty {
   color: var(--paper-mute);
   font-style: italic;
-}
-
-.mapping-row__arrow {
-  color: var(--paper-mute);
 }
 
 .mapping-row__note {
@@ -3181,7 +3225,20 @@
     display: none;
   }
 
+  .mapping-row__key {
+    grid-column: 1;
+  }
+
   .mapping-row__value {
     grid-column: 1 / -1;
+  }
+
+  .mapping-row .origin {
+    grid-column: 1;
+  }
+
+  .mapping-row__remove {
+    grid-column: 2;
+    grid-row: 1;
   }
 }

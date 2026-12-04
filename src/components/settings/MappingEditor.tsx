@@ -101,7 +101,7 @@ export function MappingEditor({
       const changes: ConfigChange[] = [];
       const present = new Set(rows.map((row) => row.key.trim()));
       for (const key of initialRef.current.keys()) {
-        if (!present.has(key)) {
+        if (!present.has(key) && canRemoveKey?.(key) !== false) {
           changes.push({
             section,
             key: option,
@@ -191,16 +191,22 @@ export function MappingEditor({
               canRemoveKey(row.key) === false;
             return (
               <div className="mapping-row" key={row.id}>
-                <button
-                  type="button"
-                  className="mapping-row__key"
-                  data-focusable
-                  onClick={() =>
-                    setPrompt({ kind: "key", id: row.id, value: row.key })
-                  }
-                >
-                  {row.key || "(chave vazia)"}
-                </button>
+                {inherited ? (
+                  <span className="mapping-row__key mapping-row__key--static">
+                    {row.key || "(chave vazia)"}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="mapping-row__key"
+                    data-focusable
+                    onClick={() =>
+                      setPrompt({ kind: "key", id: row.id, value: row.key })
+                    }
+                  >
+                    {row.key || "(chave vazia)"}
+                  </button>
+                )}
                 <span className="mapping-row__arrow" aria-hidden="true">→</span>
                 <button
                   type="button"
