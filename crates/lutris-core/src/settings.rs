@@ -10,14 +10,19 @@
 //! - a seção `game` só existe no arquivo do jogo; nunca é herdada.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_yaml::Mapping;
 use sha2::{Digest, Sha256};
 
-use crate::error::Result;
+use crate::config::atomic_write_with_backup;
+use crate::error::{LutrisError, Result};
 
 /// Escopo de configuração que a UI pode abrir.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -436,6 +441,274 @@ fn yaml_to_json(value: &serde_yaml::Value) -> Value {
         ),
         Yaml::Tagged(tagged) => yaml_to_json(&tagged.value),
     }
+}
+
+/// Converte JSON em YAML para gravar o que a UI pediu.
+fn json_to_yaml(value: &Value) -> serde_yaml::Value {
+    use serde_yaml::Value as Yaml;
+
+    match value {
+        Value::Null => Yaml::Null,
+        Value::Bool(value) => Yaml::Bool(*value),
+        Value::Number(number) => {
+            if let Some(value) = number.as_i64() {
+                Yaml::Number(value.into())
+            } else if let Some(value) = number.as_u64() {
+                Yaml::Number(value.into())
+            } else {
+                Yaml::Number(number.as_f64().unwrap_or_default().into())
+            }
+        }
+        Value::String(value) => Yaml::String(value.clone()),
+        Value::Array(values) => Yaml::Sequence(values.iter().map(json_to_yaml).collect()),
+        Value::Object(object) => Yaml::Mapping(
+            object
+                .iter()
+                .map(|(key, value)| (Yaml::String(key.clone()), json_to_yaml(value)))
+                .collect(),
+        ),
+    }
+}
+
+/// Desempata entradas do journal criadas no mesmo nanossegundo.
+static JOURNAL_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Chave estável do escopo, usada no journal e nos nomes de backup.
+pub fn scope_key(scope: &ConfigScope) -> String {
+    match scope {
+        ConfigScope::System => "system".to_string(),
+        ConfigScope::Runner { runner } => format!("runner:{runner}"),
+        ConfigScope::Game { game_id } => format!("game:{game_id}"),
+    }
+}
+
+/// Aplica mudanças a **um único** arquivo do alvo, com backup e journal.
+///
+/// Ordem das guardas: `guard()` (Lutris fechado) roda antes de qualquer I/O;
+/// depois o alvo é recusado se for link simbólico; por fim o hash esperado
+/// precisa bater com o conteúdo atual. Qualquer falha deixa o arquivo e o
+/// journal intactos (nenhuma escrita parcial, nenhuma entrada de journal).
+pub fn apply_changes(
+    target: &ConfigTarget,
+    changes: &[ConfigChange],
+    expected_hash: &str,
+    journal_path: &Path,
+    backup_dir: &Path,
+    guard: impl FnOnce() -> Result<()>,
+) -> Result<JournalEntry> {
+    guard()?;
+
+    let existed = match std::fs::symlink_metadata(&target.path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(LutrisError::ConfigSymlink);
+            }
+            true
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error.into()),
+    };
+
+    let before_bytes = if existed {
+        std::fs::read(&target.path)?
+    } else {
+        Vec::new()
+    };
+
+    if sha256_hex(&before_bytes) != expected_hash {
+        return Err(LutrisError::ConfigStale);
+    }
+
+    let mut root = parse_root(&before_bytes)?;
+    let mut journal_changes = Vec::with_capacity(changes.len());
+    let mut touched: Vec<String> = Vec::new();
+
+    for change in changes {
+        if !target
+            .sections
+            .iter()
+            .any(|section| section == &change.section)
+        {
+            return Err(LutrisError::Config(format!(
+                "a seção '{}' não pertence a este arquivo",
+                change.section
+            )));
+        }
+        if !touched.contains(&change.section) {
+            touched.push(change.section.clone());
+        }
+        journal_changes.push(apply_change(&mut root, change)?);
+    }
+
+    // Uma remoção que esvaziou a seção remove a seção inteira; nada mais é
+    // podado, para não apagar chaves que o Deck não gerencia.
+    for section in &touched {
+        let key = serde_yaml::Value::String(section.clone());
+        let empty = root
+            .get(&key)
+            .and_then(serde_yaml::Value::as_mapping)
+            .is_some_and(Mapping::is_empty);
+        if empty {
+            root.remove(&key);
+        }
+    }
+
+    let mut text = serde_yaml::to_string(&serde_yaml::Value::Mapping(root))?;
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    let bytes = text.into_bytes();
+
+    let backup = atomic_write_with_backup(&target.path, &bytes, backup_dir)?;
+    let entry = JournalEntry {
+        id: journal_id(),
+        at: Utc::now().timestamp(),
+        scope: scope_key(&target.scope),
+        target_path: target.path.to_string_lossy().into_owned(),
+        kind: "apply".to_string(),
+        changes: journal_changes,
+        backup: backup.map(|path| path.to_string_lossy().into_owned()),
+        created: !existed,
+        result_hash: sha256_hex(&bytes),
+        undoes: None,
+    };
+
+    append_journal(journal_path, &entry)?;
+    Ok(entry)
+}
+
+/// Acrescenta uma entrada ao journal (uma linha JSON, arquivo `0600`).
+///
+/// O diretório pai é criado se preciso. `mode(0o600)` só vale na criação, então
+/// o modo é reaplicado no handle já aberto para arquivos antigos (best-effort).
+pub fn append_journal(path: &Path, entry: &JournalEntry) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let mut line = serde_json::to_string(entry)
+        .map_err(|error| LutrisError::Config(format!("entrada do journal inválida: {error}")))?;
+    line.push('\n');
+
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)?;
+    let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    file.write_all(line.as_bytes())?;
+    file.sync_all()?;
+    Ok(())
+}
+
+/// Interpreta o YAML do alvo: vazio/comentário vira mapa vazio; a raiz precisa
+/// ser um mapa para que as seções possam ser editadas.
+fn parse_root(bytes: &[u8]) -> Result<Mapping> {
+    if bytes.is_empty() {
+        return Ok(Mapping::new());
+    }
+    match serde_yaml::from_slice(bytes)? {
+        serde_yaml::Value::Null => Ok(Mapping::new()),
+        serde_yaml::Value::Mapping(mapping) => Ok(mapping),
+        _ => Err(LutrisError::Config(
+            "o YAML precisa ter um mapa na raiz".into(),
+        )),
+    }
+}
+
+/// Obtém (ou cria) o mapa da seção; `null` conta como mapa vazio.
+fn section_mut<'a>(root: &'a mut Mapping, section: &str) -> Result<&'a mut Mapping> {
+    let key = serde_yaml::Value::String(section.to_string());
+    if !root.contains_key(&key) {
+        root.insert(key.clone(), serde_yaml::Value::Mapping(Mapping::new()));
+    }
+    let slot = root.get_mut(&key).ok_or_else(|| {
+        LutrisError::Config(format!("não foi possível obter a seção '{section}'"))
+    })?;
+    if slot.is_null() {
+        *slot = serde_yaml::Value::Mapping(Mapping::new());
+    }
+    slot.as_mapping_mut()
+        .ok_or_else(|| LutrisError::Config(format!("a seção '{section}' não é um mapa")))
+}
+
+/// Aplica uma mudança e devolve o diff para o journal.
+fn apply_change(root: &mut Mapping, change: &ConfigChange) -> Result<JournalChange> {
+    let section = section_mut(root, &change.section)?;
+    let key = serde_yaml::Value::String(change.key.clone());
+    let value = json_to_yaml(change.value.as_ref().unwrap_or(&Value::Null));
+    let before;
+    let after;
+
+    match &change.subkey {
+        Some(subkey) => {
+            let subkey_value = serde_yaml::Value::String(subkey.clone());
+            if change.remove {
+                let mut removed = None;
+                let mut emptied = false;
+                if let Some(slot) = section.get_mut(&key) {
+                    if let Some(map) = slot.as_mapping_mut() {
+                        removed = map.remove(&subkey_value);
+                        emptied = map.is_empty();
+                    } else if !slot.is_null() {
+                        return Err(not_a_mapping(&change.key));
+                    }
+                }
+                if emptied {
+                    section.remove(&key);
+                }
+                before = removed.as_ref().map(yaml_to_json);
+                after = None;
+            } else {
+                if !section.contains_key(&key) {
+                    section.insert(key.clone(), serde_yaml::Value::Mapping(Mapping::new()));
+                }
+                let slot = section
+                    .get_mut(&key)
+                    .ok_or_else(|| not_a_mapping(&change.key))?;
+                if slot.is_null() {
+                    *slot = serde_yaml::Value::Mapping(Mapping::new());
+                }
+                let map = slot
+                    .as_mapping_mut()
+                    .ok_or_else(|| not_a_mapping(&change.key))?;
+                before = map.get(&subkey_value).map(yaml_to_json);
+                map.insert(subkey_value.clone(), value);
+                after = map.get(&subkey_value).map(yaml_to_json);
+            }
+        }
+        None => {
+            if change.remove {
+                before = section.remove(&key).as_ref().map(yaml_to_json);
+                after = None;
+            } else {
+                before = section.get(&key).map(yaml_to_json);
+                section.insert(key.clone(), value);
+                after = section.get(&key).map(yaml_to_json);
+            }
+        }
+    }
+
+    Ok(JournalChange {
+        section: change.section.clone(),
+        key: change.key.clone(),
+        subkey: change.subkey.clone(),
+        before,
+        after,
+        remove: change.remove,
+    })
+}
+
+fn not_a_mapping(key: &str) -> LutrisError {
+    LutrisError::Config(format!(
+        "a chave '{key}' não é um mapa; não é possível usar subchave"
+    ))
+}
+
+fn journal_id() -> String {
+    let nanos = Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let sequence = JOURNAL_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    format!("{nanos}-{sequence}")
 }
 
 #[cfg(test)]

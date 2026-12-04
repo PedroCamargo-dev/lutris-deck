@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use lutris_core::error::LutrisError;
 use lutris_core::paths::{LutrisPaths, is_valid_runner_slug};
 use lutris_core::settings::{
-    ConfigEntry, ConfigLayers, ConfigLevel, ConfigScope, ConfigTarget, OptionDef, Origin,
-    build_view,
+    ConfigChange, ConfigEntry, ConfigLayers, ConfigLevel, ConfigScope, ConfigTarget, OptionDef,
+    Origin, apply_changes, build_view,
 };
 use serde_json::{Value, json};
 use serde_yaml::Mapping;
@@ -420,4 +421,351 @@ fn remove_with_backup_copies_0600_then_removes() {
     assert!(lutris_core::config::remove_with_backup(&target, &backups)
         .unwrap()
         .is_none());
+}
+
+fn game_target(root: &std::path::Path) -> lutris_core::settings::ConfigTarget {
+    lutris_core::settings::ConfigTarget {
+        scope: lutris_core::settings::ConfigScope::Game { game_id: 1 },
+        path: root.join("games/alpha.yml"),
+        level: lutris_core::settings::ConfigLevel::Game,
+        runner: Some("wine".into()),
+        runner_path: Some(root.join("runners/wine.yml")),
+        system_path: root.join("system.yml"),
+        sections: vec!["game".into(), "wine".into(), "system".into()],
+    }
+}
+
+fn change(section: &str, key: &str, value: serde_json::Value) -> ConfigChange {
+    ConfigChange {
+        section: section.into(),
+        key: key.into(),
+        subkey: None,
+        value: Some(value),
+        remove: false,
+    }
+}
+
+fn hash_of(path: &std::path::Path) -> String {
+    lutris_core::settings::sha256_hex(&std::fs::read(path).unwrap_or_default())
+}
+
+#[test]
+fn game_change_only_touches_game_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system:\n  gamemode: true\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine:\n  dxvk: true\n").unwrap();
+    std::fs::write(
+        root.join("games/alpha.yml"),
+        "game:\n  exe: alpha.exe\nwine:\n  version: GE\n",
+    )
+    .unwrap();
+
+    let target = game_target(root);
+    let journal = root.join("journal.jsonl");
+    let backups = root.join("backups");
+    let before_system = std::fs::read(root.join("system.yml")).unwrap();
+    let before_runner = std::fs::read(root.join("runners/wine.yml")).unwrap();
+
+    apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--fullscreen"))],
+        &hash_of(&target.path),
+        &journal,
+        &backups,
+        || Ok(()),
+    )
+    .unwrap();
+
+    assert_eq!(std::fs::read(root.join("system.yml")).unwrap(), before_system);
+    assert_eq!(
+        std::fs::read(root.join("runners/wine.yml")).unwrap(),
+        before_runner
+    );
+    let game: serde_yaml::Value =
+        serde_yaml::from_str(&std::fs::read_to_string(&target.path).unwrap()).unwrap();
+    assert_eq!(game["game"]["args"], "--fullscreen");
+}
+
+#[test]
+fn apply_preserves_installer_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(
+        root.join("games/alpha.yml"),
+        "script:\n  installer: x\nname: Alpha\nslug: alpha\nversion: 1\nyear: 2020\ngame:\n  exe: alpha.exe\n",
+    )
+    .unwrap();
+
+    let target = game_target(root);
+    apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--x"))],
+        &hash_of(&target.path),
+        &root.join("journal.jsonl"),
+        &root.join("backups"),
+        || Ok(()),
+    )
+    .unwrap();
+
+    let game: serde_yaml::Value =
+        serde_yaml::from_str(&std::fs::read_to_string(&target.path).unwrap()).unwrap();
+    assert_eq!(game["script"]["installer"], "x");
+    assert_eq!(game["name"], "Alpha");
+    assert_eq!(game["slug"], "alpha");
+    assert_eq!(game["version"], 1);
+    assert_eq!(game["year"], 2020);
+    assert_eq!(game["game"]["args"], "--x");
+}
+
+#[test]
+fn env_subkey_and_overrides_map_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game: {}\n").unwrap();
+    let target = game_target(root);
+
+    apply_changes(
+        &target,
+        &[
+            ConfigChange {
+                section: "system".into(),
+                key: "env".into(),
+                subkey: Some("A".into()),
+                value: Some(serde_json::json!("1")),
+                remove: false,
+            },
+            ConfigChange {
+                section: "wine".into(),
+                key: "overrides".into(),
+                subkey: None,
+                value: Some(serde_json::json!({"x": "1"})),
+                remove: false,
+            },
+        ],
+        &hash_of(&target.path),
+        &root.join("journal.jsonl"),
+        &root.join("backups"),
+        || Ok(()),
+    )
+    .unwrap();
+
+    let game: serde_yaml::Value =
+        serde_yaml::from_str(&std::fs::read_to_string(&target.path).unwrap()).unwrap();
+    assert_eq!(game["system"]["env"]["A"], "1");
+    assert_eq!(game["wine"]["overrides"]["x"], "1");
+}
+
+#[test]
+fn remove_key_cleans_empty_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(
+        root.join("games/alpha.yml"),
+        "script: {installer: x}\ngame:\n  args: --x\n",
+    )
+    .unwrap();
+    let target = game_target(root);
+
+    apply_changes(
+        &target,
+        &[ConfigChange {
+            section: "game".into(),
+            key: "args".into(),
+            subkey: None,
+            value: None,
+            remove: true,
+        }],
+        &hash_of(&target.path),
+        &root.join("journal.jsonl"),
+        &root.join("backups"),
+        || Ok(()),
+    )
+    .unwrap();
+
+    let game: serde_yaml::Value =
+        serde_yaml::from_str(&std::fs::read_to_string(&target.path).unwrap()).unwrap();
+    assert!(game["game"].is_null());
+    assert_eq!(game["script"]["installer"], "x");
+}
+
+#[test]
+fn stale_hash_aborts_without_write_or_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game: {}\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+    let backups = root.join("backups");
+    let journal = root.join("journal.jsonl");
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--x"))],
+        "hash-errado",
+        &journal,
+        &backups,
+        || Ok(()),
+    );
+
+    assert!(matches!(result, Err(LutrisError::ConfigStale)));
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+    assert!(!journal.exists());
+    assert!(!backups.exists() || std::fs::read_dir(&backups).unwrap().next().is_none());
+}
+
+#[test]
+fn guard_error_aborts_without_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game: {}\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--x"))],
+        &hash_of(&target.path),
+        &root.join("journal.jsonl"),
+        &root.join("backups"),
+        || Err(LutrisError::LutrisRunningConfig),
+    );
+
+    assert!(matches!(result, Err(LutrisError::LutrisRunningConfig)));
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+}
+
+#[test]
+fn symlink_target_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    let real = root.join("real.yml");
+    std::fs::write(&real, "game: {}\n").unwrap();
+    std::os::unix::fs::symlink(&real, root.join("games/alpha.yml")).unwrap();
+    let target = game_target(root);
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--x"))],
+        &hash_of(&target.path),
+        &root.join("journal.jsonl"),
+        &root.join("backups"),
+        || Ok(()),
+    );
+
+    assert!(matches!(result, Err(LutrisError::ConfigSymlink)));
+    assert_eq!(std::fs::read_to_string(&real).unwrap(), "game: {}\n");
+}
+
+#[test]
+fn journal_entry_has_backup_result_hash_and_diff() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game:\n  args: --old\n").unwrap();
+    let target = game_target(root);
+
+    let entry = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--new"))],
+        &hash_of(&target.path),
+        &root.join("journal.jsonl"),
+        &root.join("backups"),
+        || Ok(()),
+    )
+    .unwrap();
+
+    assert!(entry.backup.is_some());
+    assert!(!entry.created);
+    assert_eq!(entry.result_hash, hash_of(&target.path));
+    assert_eq!(entry.changes.len(), 1);
+    assert_eq!(entry.changes[0].before, Some(serde_json::json!("--old")));
+    assert_eq!(entry.changes[0].after, Some(serde_json::json!("--new")));
+}
+
+#[test]
+fn empty_or_comment_only_file_is_created() {
+    for content in ["", "# apenas um comentário\n"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("games")).unwrap();
+        std::fs::create_dir_all(root.join("runners")).unwrap();
+        std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+        std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+        std::fs::write(root.join("games/alpha.yml"), content).unwrap();
+        let target = game_target(root);
+
+        apply_changes(
+            &target,
+            &[change("game", "args", serde_json::json!("--x"))],
+            &hash_of(&target.path),
+            &root.join("journal.jsonl"),
+            &root.join("backups"),
+            || Ok(()),
+        )
+        .unwrap();
+
+        let game: serde_yaml::Value =
+            serde_yaml::from_str(&std::fs::read_to_string(&target.path).unwrap()).unwrap();
+        assert_eq!(game["game"]["args"], "--x");
+    }
+}
+
+#[test]
+fn readonly_directory_aborts_without_journal_and_preserves_original() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game: {}\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+    let journal = root.join("journal.jsonl");
+
+    std::fs::set_permissions(&root.join("games"), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--x"))],
+        &hash_of(&target.path),
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    );
+    std::fs::set_permissions(&root.join("games"), std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+    assert!(!journal.exists());
 }

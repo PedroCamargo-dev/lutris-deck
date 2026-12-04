@@ -40,6 +40,24 @@ pub enum LutrisError {
     #[error("Falha ao manipular configuração: {0}")]
     Config(String),
 
+    #[error("O arquivo de configuração mudou fora do Deck. Recarregue antes de salvar.")]
+    ConfigStale,
+
+    #[error("O alvo da configuração é um link simbólico; o Deck não substitui o link.")]
+    ConfigSymlink,
+
+    #[error("Outra instância do Deck está gravando configuração. Tente de novo.")]
+    ConfigLocked,
+
+    #[error("Configuração não encontrada: {0}")]
+    ConfigNotFound(String),
+
+    #[error("Catálogo de opções indisponível: {0}. Use o YAML bruto.")]
+    SchemaUnavailable(String),
+
+    #[error("O Lutris está aberto. Feche-o para editar a configuração.")]
+    LutrisRunningConfig,
+
     #[error("Caminho inválido: {0}")]
     InvalidPath(String),
 
@@ -68,6 +86,12 @@ impl LutrisError {
             Self::LutrisRunning => "lutris_running",
             Self::Process(_) => "process_error",
             Self::Config(_) => "config_error",
+            Self::ConfigStale => "config_stale",
+            Self::ConfigSymlink => "config_symlink",
+            Self::ConfigLocked => "config_locked",
+            Self::ConfigNotFound(_) => "config_not_found",
+            Self::SchemaUnavailable(_) => "schema_unavailable",
+            Self::LutrisRunningConfig => "lutris_running_config",
             Self::InvalidPath(_) => "invalid_path",
             Self::Io(_) => "io_error",
             Self::Sqlite(_) => "sqlite_error",
