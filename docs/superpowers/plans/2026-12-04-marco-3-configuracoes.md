@@ -1447,13 +1447,13 @@ Expected: FAIL — funções não existem.
 `save_raw`:
 1. `guard()?`; symlink → `ConfigSymlink`; hash atual ≠ `expected_hash` → `ConfigStale`. Guarde `before_bytes` e `created`.
 2. Se o texto não estiver vazio, parseie; raiz precisa ser mapping → senão `LutrisError::Config`.
-3. `atomic_write_with_backup`; `JournalEntry` com `kind: "raw"`, `changes: []`, `backup`, `created`, `result_hash`; `append_journal`. Se o journal falhar, reverta como em `apply_changes` (remove se `created`, senão reescreve `before_bytes`) e devolva o erro; `Err` significa “nada mudou”.
+3. `atomic_write_with_backup`; `JournalEntry` com `kind: "raw"`, `changes: []`, `backup`, `created`, `result_hash`; `append_journal`. Se o journal falhar, reverta como em `apply_changes` (remove se `created`, senão `restore_bytes_atomic` com `before_bytes`, nunca o writer validante) e devolva o erro; `Err` significa “nada mudou”.
 
 `undo_last`:
 1. `guard()?`; se `target.path` existir e `symlink_metadata(...).file_type().is_symlink()` → `ConfigSymlink`; `read_journal`; ache a última entry com `kind != "undo"` cujo `id` não aparece em nenhum `undoes`. Se não houver, `LutrisError::Config("não há alteração para desfazer")`. Guarde os bytes/`exists` atuais para rollback.
 2. Leia os bytes atuais; se `entry.created` e o arquivo não existir, ou hash atual ≠ `entry.result_hash`, → `ConfigStale`.
 3. Se `entry.created`: `remove_with_backup`; `result_hash` = hash de `b""`; `backup` = backup da remoção; `created = true`.
-4. Senão: exija `entry.backup`; leia os bytes do backup; `atomic_write_with_backup` (gera um backup do estado atual); `result_hash` = hash dos bytes restaurados; `backup` = backup recém-criado; `created = false`.
+4. Senão: exija `entry.backup`; `backup_current(&target.path, backup_dir)?` (backup de segurança do estado atual, `0600`+fsync); `restore_backup(&entry.backup, &target.path)?` (bytes exatos, sem validação YAML); `result_hash` = hash dos bytes restaurados; `backup` = safety; `created = false`.
 5. Anexe entry `kind: "undo"`, `changes: []`, `undoes: Some(entry.id)`, `result_hash`, `backup`. Se o journal falhar, restaure o estado pré-undo (se existia, reescreva os bytes guardados; senão remova) e devolva o erro; devolva a entry só depois do journal.
 
 - [ ] **Step 4: Run tests to verify they pass**
