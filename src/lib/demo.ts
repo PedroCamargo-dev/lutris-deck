@@ -1,4 +1,21 @@
-import type { EnvironmentInfo, Game, HomeData } from "./types";
+import type {
+  ConfigApplyResult,
+  ConfigChange,
+  ConfigEntry,
+  ConfigScope,
+  ConfigView,
+  DeckSettings,
+  EnvironmentInfo,
+  Game,
+  HomeData,
+  JournalChange,
+  JournalEntry,
+  OptionDef,
+  Origin,
+  RawConfig,
+  RunnerSchema,
+  SchemaResponse,
+} from "./types";
 
 /**
  * Dados sintéticos para rodar a UI no navegador (`pnpm dev` sem Tauri).
@@ -215,3 +232,879 @@ export const demoEnvironment: EnvironmentInfo = {
   gameCount: demoGames.length,
   gamepad: { connected: false, name: null, family: null },
 };
+
+/* ------------------------------------------------------------------ */
+/* Configurações: catálogo, views e journal sintéticos.               */
+/* ------------------------------------------------------------------ */
+
+const demoConfigDir = "/home/pedrocamargo/.local/share/lutris";
+const demoGamesDir = `${demoConfigDir}/games`;
+
+function optionDef(
+  section: string,
+  option: string,
+  kind: string,
+  label: string,
+  group: string,
+  extra: Partial<OptionDef> = {},
+): OptionDef {
+  return {
+    section,
+    option,
+    kind,
+    label,
+    help: "",
+    group,
+    default: null,
+    choices: null,
+    advanced: false,
+    dynamicDefault: false,
+    dynamicChoices: false,
+    ...extra,
+  };
+}
+
+function configEntry(
+  def: OptionDef,
+  values: Partial<ConfigEntry>,
+): ConfigEntry {
+  return {
+    section: def.section,
+    option: def.option,
+    kind: def.kind,
+    label: def.label,
+    help: def.help,
+    group: def.group,
+    advanced: def.advanced,
+    effective: def.default,
+    origin: "default",
+    local: null,
+    overridden: false,
+    effectiveOrigins: null,
+    choices: def.choices,
+    dynamicDefault: def.dynamicDefault,
+    dynamicChoices: def.dynamicChoices,
+    ...values,
+  };
+}
+
+const gamemodeDef = optionDef(
+  "system",
+  "gamemode",
+  "bool",
+  "GameMode",
+  "Desempenho",
+  {
+    default: false,
+    help: "Pede ao GameMode do sistema para priorizar o jogo em execução.",
+  },
+);
+
+const mangohudDef = optionDef(
+  "system",
+  "mangohud",
+  "bool",
+  "MangoHud",
+  "Desempenho",
+  {
+    default: false,
+    help: "Exibe o overlay do MangoHud durante o jogo.",
+  },
+);
+
+const envDef = optionDef(
+  "system",
+  "env",
+  "mapping",
+  "Variáveis de ambiente",
+  "Ambiente",
+  {
+    default: {},
+    help: "Variáveis exportadas para o processo do jogo. Chaves são mescladas entre as camadas.",
+  },
+);
+
+const dxvkDef = optionDef("wine", "dxvk", "bool", "DXVK", "Desempenho", {
+  default: true,
+  help: "Traduz Direct3D 9/10/11 para Vulkan usando o DXVK.",
+});
+
+const wineVersionDef = optionDef(
+  "wine",
+  "version",
+  "choice",
+  "Versão do Wine",
+  "Wine",
+  {
+    default: "GE-Proton9-20",
+    choices: [
+      { value: "GE-Proton9-20", label: "GE-Proton9-20" },
+      { value: "wine-ge-8-26", label: "Wine-GE 8.26" },
+      { value: "system", label: "Wine do sistema" },
+    ],
+    dynamicChoices: true,
+    help: "Build do Wine usado para este runner.",
+  },
+);
+
+const overridesDef = optionDef(
+  "wine",
+  "overrides",
+  "mapping",
+  "Overrides de DLL",
+  "Wine",
+  {
+    default: {},
+    help: "Mapa de DLL → builtin/native aplicado ao prefixo do jogo.",
+  },
+);
+
+const wineEnvDef = optionDef(
+  "wine",
+  "env",
+  "mapping",
+  "Variáveis do Wine",
+  "Ambiente",
+  {
+    default: {},
+    help: "Variáveis específicas do runner Wine.",
+  },
+);
+
+const exeDef = optionDef("game", "exe", "text", "Executável", "Jogo", {
+  help: "Caminho do executável dentro do prefixo do jogo.",
+});
+
+const argsDef = optionDef("game", "args", "text", "Argumentos", "Jogo", {
+  help: "Argumentos de linha de comando passados ao executável.",
+});
+
+const workingDirDef = optionDef(
+  "game",
+  "working_dir",
+  "path",
+  "Diretório de trabalho",
+  "Jogo",
+  {
+    advanced: true,
+    help: "Diretório inicial do processo do jogo.",
+  },
+);
+
+const linuxSchedDef = optionDef(
+  "linux",
+  "sched_policy",
+  "choice",
+  "Escalonador",
+  "Desempenho",
+  {
+    default: "default",
+    choices: [
+      { value: "default", label: "Padrão do sistema" },
+      { value: "performance", label: "Performance" },
+    ],
+  },
+);
+
+const linuxLatencyDef = optionDef(
+  "linux",
+  "low_latency",
+  "bool",
+  "Baixa latência",
+  "Desempenho",
+  { default: false },
+);
+
+const playableDefs: OptionDef[] = [exeDef, argsDef, workingDirDef];
+
+const linuxRunner: RunnerSchema = {
+  slug: "linux",
+  label: "Linux",
+  game: playableDefs,
+  runner: [linuxSchedDef, linuxLatencyDef],
+  error: null,
+};
+
+const wineRunner: RunnerSchema = {
+  slug: "wine",
+  label: "Wine",
+  game: playableDefs,
+  runner: [dxvkDef, wineVersionDef, overridesDef, wineEnvDef],
+  error: null,
+};
+
+export const demoSchema: SchemaResponse = {
+  schemaVersion: 1,
+  lutrisVersion: "0.5.22",
+  generatedAt: now,
+  degraded: false,
+  reason: null,
+  system: [gamemodeDef, mangohudDef, envDef],
+  systemDefaults: { gamemode: false, mangohud: false },
+  systemDefaultsByRunner: { wine: { mangohud: true } },
+  runners: [wineRunner, linuxRunner],
+};
+
+export const demoConfigs: Record<string, ConfigView> = {
+  system: {
+    scope: { kind: "system" },
+    targetPath: `${demoConfigDir}/system.yml`,
+    runner: null,
+    exists: true,
+    hash: "demo-system-1",
+    degraded: false,
+    note: null,
+    groups: [
+      {
+        name: "Desempenho",
+        entries: [
+          configEntry(gamemodeDef, {
+            local: true,
+            effective: true,
+            origin: "system",
+            overridden: true,
+          }),
+          configEntry(mangohudDef, {
+            local: false,
+            effective: false,
+            origin: "system",
+            overridden: true,
+          }),
+        ],
+      },
+      {
+        name: "Ambiente",
+        entries: [
+          configEntry(envDef, {
+            local: { WINEDEBUG: "-all" },
+            effective: { WINEDEBUG: "-all" },
+            origin: "system",
+            overridden: true,
+            effectiveOrigins: { WINEDEBUG: "system" },
+          }),
+        ],
+      },
+    ],
+  },
+  "runner:wine": {
+    scope: { kind: "runner", runner: "wine" },
+    targetPath: `${demoConfigDir}/runners/wine.yml`,
+    runner: "wine",
+    exists: true,
+    hash: "demo-runner-wine-1",
+    degraded: false,
+    note: "Arquivo de demonstração: nenhum dado real do Lutris é lido.",
+    groups: [
+      {
+        name: "Desempenho",
+        entries: [
+          configEntry(dxvkDef, {
+            local: true,
+            effective: true,
+            origin: "runner",
+            overridden: true,
+          }),
+          configEntry(gamemodeDef, {
+            local: null,
+            effective: false,
+            origin: "default",
+          }),
+          configEntry(mangohudDef, {
+            local: null,
+            effective: true,
+            origin: "default",
+          }),
+        ],
+      },
+      {
+        name: "Wine",
+        entries: [
+          configEntry(wineVersionDef, {
+            local: "GE-Proton9-20",
+            effective: "GE-Proton9-20",
+            origin: "runner",
+            overridden: true,
+          }),
+          configEntry(overridesDef, {
+            local: { d3d11: "native", dxgi: "native" },
+            effective: { d3d11: "native", dxgi: "native" },
+            origin: "runner",
+            overridden: true,
+          }),
+        ],
+      },
+      {
+        name: "Ambiente",
+        entries: [
+          configEntry(wineEnvDef, {
+            local: { WINEDEBUG: "-all" },
+            effective: { WINEDEBUG: "-all" },
+            origin: "runner",
+            overridden: true,
+          }),
+          configEntry(envDef, {
+            local: { DXVK_HUD: "compiler" },
+            effective: { WINEDEBUG: "-all", DXVK_HUD: "compiler" },
+            origin: "runner",
+            overridden: true,
+            effectiveOrigins: { WINEDEBUG: "system", DXVK_HUD: "runner" },
+          }),
+        ],
+      },
+    ],
+  },
+  "game:1": {
+    scope: { kind: "game", gameId: 1 },
+    targetPath: `${demoGamesDir}/ashen-vale-1.yml`,
+    runner: "wine",
+    exists: true,
+    hash: "demo-game-1-1",
+    degraded: false,
+    note: null,
+    groups: [
+      {
+        name: "Jogo",
+        entries: [
+          configEntry(exeDef, {
+            local: "drive_c/Ashen Vale/AshenVale.exe",
+            effective: "drive_c/Ashen Vale/AshenVale.exe",
+            origin: "game",
+            overridden: true,
+          }),
+          configEntry(argsDef, {
+            local: "-windowed -novid",
+            effective: "-windowed -novid",
+            origin: "game",
+            overridden: true,
+          }),
+          configEntry(workingDirDef, {
+            local: "drive_c/Ashen Vale",
+            effective: "drive_c/Ashen Vale",
+            origin: "game",
+            overridden: true,
+          }),
+        ],
+      },
+      {
+        name: "Desempenho",
+        entries: [
+          configEntry(dxvkDef, {
+            local: null,
+            effective: true,
+            origin: "runner",
+          }),
+          configEntry(gamemodeDef, {
+            local: true,
+            effective: true,
+            origin: "game",
+            overridden: true,
+          }),
+          configEntry(mangohudDef, {
+            local: null,
+            effective: true,
+            origin: "default",
+          }),
+        ],
+      },
+      {
+        name: "Wine",
+        entries: [
+          configEntry(wineVersionDef, {
+            local: null,
+            effective: "GE-Proton9-20",
+            origin: "runner",
+          }),
+          configEntry(overridesDef, {
+            local: { d3d11: "builtin", dxgi: "builtin" },
+            effective: { d3d11: "builtin", dxgi: "builtin" },
+            origin: "game",
+            overridden: true,
+          }),
+          configEntry(wineEnvDef, {
+            local: null,
+            effective: { WINEDEBUG: "-all" },
+            origin: "runner",
+          }),
+        ],
+      },
+      {
+        name: "Ambiente",
+        entries: [
+          configEntry(envDef, {
+            local: { MANGOHUD: "1" },
+            effective: {
+              WINEDEBUG: "-all",
+              DXVK_HUD: "compiler",
+              MANGOHUD: "1",
+            },
+            origin: "game",
+            overridden: true,
+            effectiveOrigins: {
+              WINEDEBUG: "system",
+              DXVK_HUD: "runner",
+              MANGOHUD: "game",
+            },
+          }),
+        ],
+      },
+    ],
+  },
+};
+
+const systemRawText = `system:
+  gamemode: true
+  mangohud: false
+  env:
+    WINEDEBUG: -all
+`;
+
+const runnerRawText = `wine:
+  dxvk: true
+  version: GE-Proton9-20
+  overrides:
+    d3d11: native
+    dxgi: native
+  env:
+    WINEDEBUG: -all
+system:
+  env:
+    DXVK_HUD: compiler
+`;
+
+const gameRawText = `game:
+  exe: drive_c/Ashen Vale/AshenVale.exe
+  args: -windowed -novid
+  working_dir: drive_c/Ashen Vale
+wine:
+  overrides:
+    d3d11: builtin
+    dxgi: builtin
+system:
+  gamemode: true
+  env:
+    MANGOHUD: "1"
+`;
+
+export const demoRaw: Record<string, RawConfig> = {
+  system: {
+    path: `${demoConfigDir}/system.yml`,
+    exists: true,
+    hash: "demo-system-1",
+    text: systemRawText,
+  },
+  "runner:wine": {
+    path: `${demoConfigDir}/runners/wine.yml`,
+    exists: true,
+    hash: "demo-runner-wine-1",
+    text: runnerRawText,
+  },
+  "game:1": {
+    path: `${demoGamesDir}/ashen-vale-1.yml`,
+    exists: true,
+    hash: "demo-game-1-1",
+    text: gameRawText,
+  },
+};
+
+export const demoJournal: Record<string, JournalEntry[]> = {
+  system: [],
+  "runner:wine": [],
+  "game:1": [],
+};
+
+export const demoDeckSettings: DeckSettings = {
+  version: 1,
+  controller: {
+    confirm: "south",
+    back: "east",
+    context: "north",
+    secondary: "west",
+    menu: "start",
+    view: "select",
+    lb: "lb",
+    rb: "rb",
+    lt: "lt",
+    rt: "rt",
+  },
+  behavior: { confirmDestructive: true, reduceMotion: false },
+};
+
+let demoHashSequence = 1;
+let demoJournalSequence = 1;
+
+const demoRawUndo = new Map<
+  string,
+  { text: string; exists: boolean }
+>();
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+function scopeKey(scope: ConfigScope): string {
+  switch (scope.kind) {
+    case "system":
+      return "system";
+    case "runner":
+      return `runner:${scope.runner}`;
+    case "game":
+      return `game:${scope.gameId}`;
+  }
+}
+
+function localOrigin(scope: ConfigScope): Origin {
+  switch (scope.kind) {
+    case "system":
+      return "system";
+    case "runner":
+      return "runner";
+    case "game":
+      return "game";
+  }
+}
+
+function recordOf(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return { ...(value as Record<string, unknown>) };
+  }
+  return {};
+}
+
+function subkeyOf(value: unknown, subkey: string): unknown {
+  return recordOf(value)[subkey];
+}
+
+function nextHash(key: string): string {
+  demoHashSequence += 1;
+  return `demo-${key}-${demoHashSequence}`;
+}
+
+function makeJournalEntry(
+  key: string,
+  view: ConfigView,
+  kind: string,
+  changes: JournalChange[],
+  resultHash: string,
+  undoes: string | null,
+): JournalEntry {
+  const id = `demo-journal-${Date.now()}-${demoJournalSequence}`;
+  demoJournalSequence += 1;
+  return {
+    id,
+    at: Math.floor(Date.now() / 1000),
+    scope: key,
+    targetPath: view.targetPath,
+    kind,
+    changes,
+    backup: null,
+    created: false,
+    resultHash,
+    undoes,
+  };
+}
+
+function ensureDemoView(scope: ConfigScope): ConfigView {
+  const key = scopeKey(scope);
+  const existing = demoConfigs[key];
+  if (existing) return existing;
+
+  const template =
+    scope.kind === "game"
+      ? demoConfigs["game:1"]
+      : demoConfigs["runner:wine"];
+  const view = clone(template);
+  view.scope = scope;
+  view.hash = `demo-${key}-1`;
+  if (scope.kind === "game") {
+    const game = demoGames.find((item) => item.id === scope.gameId);
+    view.targetPath = `${demoGamesDir}/${game?.slug ?? `game-${scope.gameId}`}.yml`;
+  } else if (scope.kind === "runner") {
+    view.runner = scope.runner;
+    view.targetPath = `${demoConfigDir}/runners/${scope.runner}.yml`;
+  }
+  demoConfigs[key] = view;
+  demoJournal[key] = [];
+  return view;
+}
+
+function ensureDemoJournal(key: string): JournalEntry[] {
+  const existing = demoJournal[key];
+  if (existing) return existing;
+  demoJournal[key] = [];
+  return demoJournal[key];
+}
+
+function ensureDemoRaw(scope: ConfigScope, view: ConfigView): RawConfig {
+  const key = scopeKey(scope);
+  const existing = demoRaw[key];
+  if (existing) return existing;
+
+  const template =
+    scope.kind === "game" ? demoRaw["game:1"] : demoRaw["runner:wine"];
+  const raw: RawConfig = {
+    ...clone(template),
+    path: view.targetPath,
+    hash: view.hash,
+  };
+  demoRaw[key] = raw;
+  return raw;
+}
+
+function findEntry(
+  view: ConfigView,
+  section: string,
+  key: string,
+): ConfigEntry | null {
+  for (const group of view.groups) {
+    for (const entry of group.entries) {
+      if (entry.section === section && entry.option === key) {
+        return entry;
+      }
+    }
+  }
+  return null;
+}
+
+function applyDemoChange(
+  entry: ConfigEntry,
+  change: ConfigChange,
+  origin: Origin,
+): JournalChange {
+  let before: unknown = null;
+
+  if (change.subkey) {
+    const local = recordOf(entry.local);
+    const effective = recordOf(entry.effective);
+    before = subkeyOf(entry.local, change.subkey) ?? null;
+
+    if (change.remove) {
+      delete local[change.subkey];
+      delete effective[change.subkey];
+    } else {
+      local[change.subkey] = change.value;
+      effective[change.subkey] = change.value;
+    }
+
+    entry.local = Object.keys(local).length ? local : null;
+    entry.effective = Object.keys(effective).length ? effective : null;
+    entry.overridden = entry.local !== null;
+
+    if (entry.effectiveOrigins) {
+      if (change.remove) delete entry.effectiveOrigins[change.subkey];
+      else entry.effectiveOrigins[change.subkey] = origin;
+      if (!Object.keys(entry.effectiveOrigins).length) {
+        entry.effectiveOrigins = null;
+      }
+    }
+
+    entry.origin = change.remove
+      ? entry.effective
+        ? entry.origin
+        : "unset"
+      : origin;
+  } else {
+    before = entry.local ?? null;
+    if (change.remove) {
+      entry.local = null;
+      entry.effective = null;
+      entry.overridden = false;
+      entry.origin = "unset";
+    } else {
+      entry.local = change.value ?? null;
+      entry.effective = change.value ?? null;
+      entry.overridden = true;
+      entry.origin = origin;
+    }
+  }
+
+  return {
+    section: change.section,
+    key: change.key,
+    subkey: change.subkey,
+    before,
+    after: change.remove ? null : change.value,
+    remove: change.remove,
+  };
+}
+
+function revertDemoChange(
+  entry: ConfigEntry,
+  change: JournalChange,
+  origin: Origin,
+): void {
+  const restore = change.before !== null && change.before !== undefined;
+
+  if (change.subkey) {
+    const local = recordOf(entry.local);
+    const effective = recordOf(entry.effective);
+
+    if (restore) {
+      local[change.subkey] = change.before;
+      effective[change.subkey] = change.before;
+    } else {
+      delete local[change.subkey];
+      delete effective[change.subkey];
+    }
+
+    entry.local = Object.keys(local).length ? local : null;
+    entry.effective = Object.keys(effective).length ? effective : null;
+    entry.overridden = entry.local !== null;
+
+    if (entry.effectiveOrigins) {
+      if (restore) entry.effectiveOrigins[change.subkey] = origin;
+      else delete entry.effectiveOrigins[change.subkey];
+      if (!Object.keys(entry.effectiveOrigins).length) {
+        entry.effectiveOrigins = null;
+      }
+    }
+
+    entry.origin = entry.effective || entry.local ? origin : "unset";
+  } else if (restore) {
+    entry.local = change.before;
+    entry.effective = change.before;
+    entry.overridden = true;
+    entry.origin = origin;
+  } else {
+    entry.local = null;
+    entry.effective = null;
+    entry.overridden = false;
+    entry.origin = "unset";
+  }
+}
+
+export function demoConfigView(scope: ConfigScope): ConfigView {
+  return clone(ensureDemoView(scope));
+}
+
+export function demoApplyChanges(
+  scope: ConfigScope,
+  changes: ConfigChange[],
+  expectedHash: string,
+): ConfigApplyResult {
+  const key = scopeKey(scope);
+  const view = ensureDemoView(scope);
+
+  if (expectedHash !== view.hash) {
+    throw new Error(
+      "O arquivo mudou fora do Deck. Recarregue a configuração antes de salvar.",
+    );
+  }
+
+  const origin = localOrigin(scope);
+  const pairs = changes.map((change) => {
+    const entry = findEntry(view, change.section, change.key);
+    if (!entry) {
+      throw new Error(
+        `A opção ${change.section}.${change.key} não existe na demonstração.`,
+      );
+    }
+    return { change, entry };
+  });
+
+  const journalChanges = pairs.map(({ change, entry }) =>
+    applyDemoChange(entry, change, origin),
+  );
+
+  const hash = nextHash(key);
+  view.hash = hash;
+  const entry = makeJournalEntry(
+    key,
+    view,
+    "apply",
+    journalChanges,
+    hash,
+    null,
+  );
+  ensureDemoJournal(key).push(entry);
+
+  return { entry: clone(entry), view: clone(view) };
+}
+
+export function demoRawView(scope: ConfigScope): RawConfig {
+  const view = ensureDemoView(scope);
+  return clone(ensureDemoRaw(scope, view));
+}
+
+export function demoSaveRaw(
+  scope: ConfigScope,
+  text: string,
+  expectedHash: string,
+): ConfigApplyResult {
+  const key = scopeKey(scope);
+  const view = ensureDemoView(scope);
+  const raw = ensureDemoRaw(scope, view);
+
+  if (expectedHash !== raw.hash) {
+    throw new Error(
+      "O arquivo mudou fora do Deck. Recarregue o YAML antes de salvar.",
+    );
+  }
+
+  const previous = { text: raw.text, exists: raw.exists };
+  const hash = nextHash(key);
+  raw.text = text;
+  raw.exists = true;
+  raw.hash = hash;
+  view.hash = hash;
+
+  const entry = makeJournalEntry(key, view, "raw", [], hash, null);
+  demoRawUndo.set(entry.id, previous);
+  ensureDemoJournal(key).push(entry);
+
+  return { entry: clone(entry), view: clone(view) };
+}
+
+export function demoConfigHistory(scope: ConfigScope): JournalEntry[] {
+  ensureDemoView(scope);
+  return clone(ensureDemoJournal(scopeKey(scope)));
+}
+
+export function demoUndoConfig(scope: ConfigScope): ConfigApplyResult {
+  const key = scopeKey(scope);
+  const view = ensureDemoView(scope);
+  const journal = ensureDemoJournal(key);
+  const undone = new Set(
+    journal
+      .map((entry) => entry.undoes)
+      .filter((id): id is string => typeof id === "string"),
+  );
+  const target = [...journal]
+    .reverse()
+    .find((entry) => entry.kind !== "undo" && !undone.has(entry.id));
+
+  if (!target) {
+    throw new Error("Não há alteração para desfazer na demonstração.");
+  }
+
+  const hash = nextHash(key);
+
+  if (target.kind === "raw") {
+    const previous = demoRawUndo.get(target.id);
+    if (!previous) {
+      throw new Error("A demonstração não guardou o YAML anterior.");
+    }
+    const raw = ensureDemoRaw(scope, view);
+    raw.text = previous.text;
+    raw.exists = previous.exists;
+    raw.hash = hash;
+  } else {
+    const origin = localOrigin(scope);
+    for (const change of [...target.changes].reverse()) {
+      const entry = findEntry(view, change.section, change.key);
+      if (entry) revertDemoChange(entry, change, origin);
+    }
+  }
+
+  view.hash = hash;
+  const entry = makeJournalEntry(
+    key,
+    view,
+    "undo",
+    [],
+    hash,
+    target.id,
+  );
+  journal.push(entry);
+
+  return { entry: clone(entry), view: clone(view) };
+}

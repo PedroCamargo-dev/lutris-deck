@@ -1,13 +1,33 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { demoEnvironment, demoGames, demoHome } from "./demo";
+import {
+  demoApplyChanges,
+  demoConfigHistory,
+  demoConfigView,
+  demoDeckSettings,
+  demoRawView,
+  demoSaveRaw,
+  demoSchema,
+  demoUndoConfig,
+  demoEnvironment,
+  demoGames,
+  demoHome,
+} from "./demo";
 import type {
+  ConfigApplyResult,
+  ConfigChange,
+  ConfigScope,
+  ConfigView,
+  DeckSettings,
   EnvironmentInfo,
   Game,
   HomeData,
   IgdbStatus,
+  JournalEntry,
   LaunchResponse,
+  RawConfig,
   RunningInfo,
+  SchemaResponse,
   SessionRecord,
   SessionStats,
 } from "./types";
@@ -15,6 +35,45 @@ import type {
 export const isDemo = !isTauri();
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const DEMO_SETTINGS_KEY = "lutris-deck-demo-settings";
+let demoDeckMemo: DeckSettings | null = null;
+
+function isDeckSettings(value: unknown): value is DeckSettings {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<DeckSettings>;
+  return (
+    typeof candidate.version === "number" &&
+    !!candidate.controller &&
+    typeof candidate.controller === "object" &&
+    !!candidate.behavior &&
+    typeof candidate.behavior === "object"
+  );
+}
+
+function demoStoredSettings(): DeckSettings {
+  try {
+    const stored = localStorage.getItem(DEMO_SETTINGS_KEY);
+    if (stored) {
+      const parsed: unknown = JSON.parse(stored);
+      if (isDeckSettings(parsed)) return structuredClone(parsed);
+    }
+  } catch {
+    // localStorage indisponível ou JSON corrompido: cai nos defaults.
+  }
+  return structuredClone(demoDeckMemo ?? demoDeckSettings);
+}
+
+function storeDemoSettings(settings: DeckSettings): DeckSettings {
+  const copy = structuredClone(settings);
+  demoDeckMemo = copy;
+  try {
+    localStorage.setItem(DEMO_SETTINGS_KEY, JSON.stringify(copy));
+  } catch {
+    // Sem localStorage a demonstração continua com o objeto em memória.
+  }
+  return structuredClone(copy);
+}
 
 export const api = {
   async environment(): Promise<EnvironmentInfo> {
@@ -117,6 +176,94 @@ export const api = {
     return invoke<SessionStats>("get_session_stats", { gameId });
   },
 
+  async configSchema(force = false): Promise<SchemaResponse> {
+    if (isDemo) {
+      await wait(120);
+      return structuredClone(demoSchema);
+    }
+    return invoke<SchemaResponse>("get_config_schema", { force });
+  },
+
+  async config(scope: ConfigScope): Promise<ConfigView> {
+    if (isDemo) {
+      await wait(60);
+      return demoConfigView(scope);
+    }
+    return invoke<ConfigView>("get_config", { scope });
+  },
+
+  async applyConfigChanges(
+    scope: ConfigScope,
+    changes: ConfigChange[],
+    expectedHash: string,
+  ): Promise<ConfigApplyResult> {
+    if (isDemo) {
+      await wait(160);
+      return demoApplyChanges(scope, changes, expectedHash);
+    }
+    return invoke<ConfigApplyResult>("apply_config_changes", {
+      scope,
+      changes,
+      expectedHash,
+    });
+  },
+
+  async rawConfig(scope: ConfigScope): Promise<RawConfig> {
+    if (isDemo) {
+      await wait(40);
+      return demoRawView(scope);
+    }
+    return invoke<RawConfig>("get_raw_config", { scope });
+  },
+
+  async saveRawConfig(
+    scope: ConfigScope,
+    text: string,
+    expectedHash: string,
+  ): Promise<ConfigApplyResult> {
+    if (isDemo) {
+      await wait(160);
+      return demoSaveRaw(scope, text, expectedHash);
+    }
+    return invoke<ConfigApplyResult>("save_raw_config", {
+      scope,
+      text,
+      expectedHash,
+    });
+  },
+
+  async configHistory(scope: ConfigScope): Promise<JournalEntry[]> {
+    if (isDemo) {
+      await wait(40);
+      return demoConfigHistory(scope);
+    }
+    return invoke<JournalEntry[]>("get_config_history", { scope });
+  },
+
+  async undoConfig(scope: ConfigScope): Promise<ConfigApplyResult> {
+    if (isDemo) {
+      await wait(160);
+      return demoUndoConfig(scope);
+    }
+    return invoke<ConfigApplyResult>("undo_last_config", { scope });
+  },
+
+  async deckSettings(): Promise<DeckSettings> {
+    if (isDemo) {
+      await wait(40);
+      return demoStoredSettings();
+    }
+    return invoke<DeckSettings>("get_deck_settings");
+  },
+
+  async saveDeckSettings(settings: DeckSettings): Promise<DeckSettings> {
+    if (isDemo) {
+      await wait(80);
+      return storeDemoSettings(settings);
+    }
+    return invoke<DeckSettings>("save_deck_settings", { settings });
+  },
+
   async pickImage(): Promise<string | null> {
     if (isDemo) return null;
     const selected = await open({
@@ -124,6 +271,12 @@ export const api = {
       directory: false,
       filters: [{ name: "Imagens", extensions: ["jpg", "jpeg", "png", "webp"] }],
     });
+    return typeof selected === "string" ? selected : null;
+  },
+
+  async pickPath(directory: boolean): Promise<string | null> {
+    if (isDemo) return null;
+    const selected = await open({ multiple: false, directory });
     return typeof selected === "string" ? selected : null;
   },
 
