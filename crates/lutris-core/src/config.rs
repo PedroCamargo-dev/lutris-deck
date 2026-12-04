@@ -192,20 +192,48 @@ fn sync_parent(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Restaura um backup de forma atômica.
+/// Restaura um backup de forma atômica, sem interpretar o conteúdo.
+///
+/// Diferente de `atomic_write_with_backup`, não valida YAML: o objetivo é
+/// devolver exatamente os bytes anteriores, inclusive arquivos só com
+/// comentários ou raiz `null`. O modo atual do alvo é preservado (`0600` quando
+/// ele não existe) e o diretório pai é sincronizado após o rename.
 pub fn restore_backup(backup: &Path, target: &Path) -> Result<()> {
     let content = std::fs::read(backup)?;
+    restore_bytes_atomic(target, &content)
+}
+
+/// Grava `content` no alvo via temp + rename, sem parsear YAML.
+pub(crate) fn restore_bytes_atomic(target: &Path, content: &[u8]) -> Result<()> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let mode = existing_mode(target).unwrap_or(0o600);
     let temp = target.with_extension(format!(
         "restore-{}-{}",
         std::process::id(),
         Utc::now().timestamp_nanos_opt().unwrap_or_default()
     ));
+
     {
-        let mut file = std::fs::File::create(&temp)?;
-        file.write_all(&content)?;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(&temp)?;
+        file.write_all(content)?;
+        // O umask pode reduzir o modo pedido no `open`; reaplica antes do fsync.
+        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
         file.sync_all()?;
     }
-    std::fs::rename(&temp, target)?;
+
+    if let Err(error) = std::fs::rename(&temp, target) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error.into());
+    }
+
+    sync_parent(target)?;
     Ok(())
 }
 

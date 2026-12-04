@@ -21,7 +21,9 @@ use serde_json::Value;
 use serde_yaml::Mapping;
 use sha2::{Digest, Sha256};
 
-use crate::config::{atomic_write_with_backup, remove_with_backup};
+use crate::config::{
+    atomic_write_with_backup, remove_with_backup, restore_backup, restore_bytes_atomic,
+};
 use crate::error::{LutrisError, Result};
 
 /// Escopo de configuração que a UI pode abrir.
@@ -568,17 +570,24 @@ pub fn apply_changes(
         target_path: target.path.to_string_lossy().into_owned(),
         kind: "apply".to_string(),
         changes: journal_changes,
-        backup: backup.map(|path| path.to_string_lossy().into_owned()),
+        backup: backup
+            .as_ref()
+            .map(|path| path.to_string_lossy().into_owned()),
         created: !existed,
         result_hash: sha256_hex(&bytes),
         undoes: None,
     };
 
     // `Err` precisa significar "nada mudou": se a entrada não puder ser
-    // registrada, desfaz a escrita antes de propagar o erro.
+    // registrada, desfaz a escrita antes de propagar o erro. O rollback usa o
+    // backup cru (sem validação de YAML), porque o alvo pode ser um arquivo só
+    // com comentários ou de raiz `null`, que `atomic_write_with_backup` recusa.
     if let Err(journal_error) = append_journal(journal_path, &entry) {
         let rollback = if existed {
-            atomic_write_with_backup(&target.path, &before_bytes, backup_dir).map(|_| ())
+            match &backup {
+                Some(backup) => restore_backup(backup, &target.path),
+                None => restore_bytes_atomic(&target.path, &before_bytes),
+            }
         } else {
             remove_with_backup(&target.path, backup_dir).map(|_| ())
         };
@@ -595,10 +604,12 @@ pub fn apply_changes(
 
 /// Acrescenta uma entrada ao journal (uma linha JSON, arquivo `0600`).
 ///
-/// O diretório pai é criado se preciso; quando o arquivo é criado agora, o
-/// diretório é sincronizado para que a entrada não se perca num crash.
-/// `mode(0o600)` só vale na criação, então o modo é reaplicado no handle já
-/// aberto para arquivos antigos (best-effort).
+/// O diretório pai é criado se preciso. `mode(0o600)` só vale na criação, então
+/// o modo é reaplicado no handle já aberto para arquivos antigos (best-effort).
+/// Quando o arquivo é criado agora, o diretório pai também é sincronizado, mas
+/// de forma **best-effort**: o `sync_all` da linha (obrigatório) já garante o
+/// conteúdo, e propagar erro de fsync de diretório faria o chamador reverter o
+/// alvo depois de a linha existir, deixando uma entrada fantasma no journal.
 pub fn append_journal(path: &Path, entry: &JournalEntry) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -623,7 +634,7 @@ pub fn append_journal(path: &Path, entry: &JournalEntry) -> Result<()> {
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
     {
-        std::fs::File::open(parent)?.sync_all()?;
+        let _ = std::fs::File::open(parent).and_then(|directory| directory.sync_all());
     }
 
     Ok(())

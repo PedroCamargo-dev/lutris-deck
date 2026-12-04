@@ -797,3 +797,57 @@ fn journal_failure_rolls_back_applied_change() {
     assert!(result.is_err());
     assert_eq!(std::fs::read(&target.path).unwrap(), before);
 }
+
+#[test]
+fn journal_failure_restores_comment_only_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "# apenas um comentário\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+    // O journal é um diretório: o append falha e o rollback precisa devolver os
+    // bytes exatos, mesmo sem raiz mapping (que `atomic_write_with_backup` recusa).
+    let journal = root.join("journal-is-a-directory");
+    std::fs::create_dir_all(&journal).unwrap();
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--new"))],
+        &hash_of(&target.path),
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+}
+
+#[test]
+fn journal_failure_removes_created_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    let target = game_target(root);
+    let journal = root.join("journal-is-a-directory");
+    std::fs::create_dir_all(&journal).unwrap();
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--new"))],
+        &hash_of(&target.path),
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    );
+
+    assert!(result.is_err());
+    assert!(!target.path.exists());
+}
