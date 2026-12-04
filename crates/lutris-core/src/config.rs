@@ -98,17 +98,7 @@ pub fn atomic_write_with_backup(
 
     let mode = existing_mode(target).unwrap_or(0o600);
 
-    let backup = if target.exists() {
-        let backup_path = backup_path_for(target, backup_dir);
-        std::fs::copy(target, &backup_path)?;
-        std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))?;
-        // O backup precisa estar durável antes do rename substituir o original.
-        std::fs::File::open(&backup_path)?.sync_all()?;
-        sync_parent(&backup_path)?;
-        Some(backup_path)
-    } else {
-        None
-    };
+    let backup = backup_current(target, backup_dir)?;
 
     let temp = target.with_extension(format!(
         "tmp-{}-{}",
@@ -144,19 +134,11 @@ pub fn atomic_write_with_backup(
 /// Devolve `Ok(None)` quando o alvo não existe. O diretório pai é sincronizado
 /// para que a remoção seja durável.
 pub fn remove_with_backup(target: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
-    if !target.exists() {
+    let Some(backup_path) = backup_current(target, backup_dir)? else {
         return Ok(None);
-    }
+    };
 
-    std::fs::create_dir_all(backup_dir)?;
-
-    let backup_path = backup_path_for(target, backup_dir);
-    std::fs::copy(target, &backup_path)?;
-    std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))?;
-    // O backup precisa estar durável antes de remover o original; `backup_dir`
-    // pode estar em outro diretório que não o pai do alvo.
-    std::fs::File::open(&backup_path)?.sync_all()?;
-    sync_parent(&backup_path)?;
+    // O backup já está durável em `backup_dir` (que pode não ser o pai do alvo).
     std::fs::remove_file(target)?;
     sync_parent(target)?;
 
@@ -168,6 +150,27 @@ fn existing_mode(path: &Path) -> Option<u32> {
     path.metadata()
         .ok()
         .map(|meta| meta.permissions().mode() & 0o777)
+}
+
+/// Copia o estado atual do alvo para `backup_dir` sem interpretar o conteúdo.
+///
+/// Usa o mesmo esquema durável de `atomic_write_with_backup`: o backup é sempre
+/// `0600`, recebe `sync_all` e o diretório do backup é sincronizado, para que a
+/// cópia esteja durável antes de qualquer substituição/remoção do original.
+/// Devolve `None` quando o alvo não existe.
+pub(crate) fn backup_current(target: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
+    if !target.exists() {
+        return Ok(None);
+    }
+
+    std::fs::create_dir_all(backup_dir)?;
+    let backup_path = backup_path_for(target, backup_dir);
+    std::fs::copy(target, &backup_path)?;
+    std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))?;
+    std::fs::File::open(&backup_path)?.sync_all()?;
+    sync_parent(&backup_path)?;
+
+    Ok(Some(backup_path))
 }
 
 /// Nomeia o backup como `<file>.<stamp>.bak` dentro de `backup_dir`.

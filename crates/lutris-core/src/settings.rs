@@ -22,7 +22,8 @@ use serde_yaml::Mapping;
 use sha2::{Digest, Sha256};
 
 use crate::config::{
-    atomic_write_with_backup, remove_with_backup, restore_backup, restore_bytes_atomic,
+    atomic_write_with_backup, backup_current, remove_with_backup, restore_backup,
+    restore_bytes_atomic,
 };
 use crate::error::{LutrisError, Result};
 
@@ -749,6 +750,9 @@ pub fn save_raw(
 /// não apareça em nenhum `undoes`. Antes de tocar no arquivo, o hash atual
 /// precisa bater com o `result_hash` da entrada; caso contrário o arquivo mudou
 /// fora do Deck e a operação é recusada com `ConfigStale`.
+///
+/// A restauração usa os bytes exatos do backup (sem validação de YAML) e guarda
+/// antes uma cópia durável do estado atual, que vira o `backup` da entry `undo`.
 pub fn undo_last(
     target: &ConfigTarget,
     journal_path: &Path,
@@ -789,10 +793,15 @@ pub fn undo_last(
             .clone()
             .ok_or_else(|| LutrisError::Config("a entrada não tem backup para restaurar".into()))?;
         let content = std::fs::read(&backup_path)?;
-        let restored = atomic_write_with_backup(&target.path, &content, backup_dir)?;
+        // O estado atual ganha uma cópia durável antes do restore, mas o
+        // conteúdo restaurado não passa pela validação YAML: arquivos só com
+        // comentários ou de raiz `null` são estados válidos e precisam voltar
+        // byte a byte.
+        let safety = backup_current(&target.path, backup_dir)?;
+        restore_backup(Path::new(&backup_path), &target.path)?;
         (
             sha256_hex(&content),
-            restored.map(|path| path.to_string_lossy().into_owned()),
+            safety.map(|path| path.to_string_lossy().into_owned()),
             false,
         )
     };

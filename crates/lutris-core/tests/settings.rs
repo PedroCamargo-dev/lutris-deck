@@ -1208,3 +1208,70 @@ fn journal_failure_restores_file_removed_by_undo() {
     assert!(result.is_err());
     assert_eq!(std::fs::read(&target.path).unwrap(), applied);
 }
+
+#[test]
+fn undo_restores_comment_only_previous_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "# apenas um comentário\n").unwrap();
+    let target = game_target(root);
+    let journal = root.join("journal.jsonl");
+    let backups = root.join("backups");
+
+    apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--x"))],
+        &hash_of(&target.path),
+        &journal,
+        &backups,
+        || Ok(()),
+    )
+    .unwrap();
+
+    let entry = undo_last(&target, &journal, &backups, || Ok(())).unwrap();
+
+    assert_eq!(
+        std::fs::read(&target.path).unwrap(),
+        "# apenas um comentário\n".as_bytes()
+    );
+    let backup = entry
+        .backup
+        .expect("o undo deve guardar um backup do estado anterior");
+    assert_eq!(
+        std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn journal_failure_preserves_comment_only_raw_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "# apenas um comentário\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+    // O journal é um diretório: o append falha e o rollback precisa devolver os
+    // bytes exatos, mesmo sem raiz mapping (que o writer validante recusa).
+    let journal = root.join("journal-is-a-directory");
+    std::fs::create_dir_all(&journal).unwrap();
+
+    let result = save_raw(
+        &target,
+        "game:\n  args: --raw\n",
+        &hash_of(&target.path),
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+}
