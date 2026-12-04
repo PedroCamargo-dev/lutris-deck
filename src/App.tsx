@@ -626,6 +626,9 @@ export default function App() {
           case "context":
             settingsRef.current?.removeFocused();
             return;
+          case "secondary":
+            settingsRef.current?.openHistory();
+            return;
           case "lb":
             settingsRef.current?.switchTab(-1);
             return;

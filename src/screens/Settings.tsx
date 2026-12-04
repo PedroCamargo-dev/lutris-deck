@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { FileCode2, FolderOpen, History, SlidersHorizontal } from "lucide-react";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConfigPane } from "../components/settings/ConfigPane";
 import type { ConfigPaneHandle } from "../components/settings/ConfigPane";
@@ -27,6 +27,7 @@ export type SettingsTab = "system" | "runner" | "deck" | "game";
 export interface SettingsHandle {
   requestClose: () => void;
   switchTab: (delta: number) => void;
+  openHistory: () => void;
   isDirty: () => boolean;
   removeFocused: () => void;
 }
@@ -172,10 +173,11 @@ export const SettingsScreen = forwardRef<
     () => ({
       requestClose,
       switchTab,
+      openHistory: () => paneRefs.current.get(activeKey)?.openHistory(),
       isDirty: () => dirtyCount > 0,
       removeFocused,
     }),
-    [dirtyCount, removeFocused, requestClose, switchTab],
+    [activeKey, dirtyCount, removeFocused, requestClose, switchTab],
   );
 
   const subtitle = game
@@ -214,6 +216,47 @@ export const SettingsScreen = forwardRef<
         title={game ? `${game.name} · Configuração` : "Ajustes"}
         subtitle={subtitle}
         path={activeView?.targetPath}
+        pathNote={
+          activeView && !activeView.exists ? "arquivo será criado" : undefined
+        }
+        actions={
+          tab === "deck" ? undefined : (
+            <>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
+                disabled={!activeView}
+                onClick={() =>
+                  activeView && void api.openPath(activeView.targetPath)
+                }
+              >
+                <FolderOpen size={16} aria-hidden="true" /> Abrir arquivo
+              </button>
+              <button
+                type="button"
+                className={`btn ${activeView?.degraded ? "btn--primary" : "btn--ghost"}`}
+                data-focusable
+                title={
+                  activeView?.degraded
+                    ? "Catálogo indisponível; edite pelo YAML bruto."
+                    : undefined
+                }
+                onClick={() => paneRefs.current.get(activeKey)?.openRaw()}
+              >
+                <FileCode2 size={16} aria-hidden="true" /> YAML bruto
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
+                onClick={() => paneRefs.current.get(activeKey)?.openHistory()}
+              >
+                <History size={16} aria-hidden="true" /> Histórico
+              </button>
+            </>
+          )
+        }
         onBack={requestClose}
         onOpenLutris={onOpenLutris}
         onReload={

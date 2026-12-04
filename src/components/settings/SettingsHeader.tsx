@@ -5,6 +5,7 @@ export function SettingsHeader({
   title,
   subtitle,
   path,
+  pathNote,
   actions,
   onBack,
   onOpenLutris,
@@ -13,6 +14,7 @@ export function SettingsHeader({
   title: string;
   subtitle: string;
   path?: string;
+  pathNote?: string;
   actions?: ReactNode;
   onBack: () => void;
   onOpenLutris: () => void;
@@ -27,6 +29,7 @@ export function SettingsHeader({
         <h1>{title}</h1>
         <p>{subtitle}</p>
         {path && <code className="settings__path">{path}</code>}
+        {pathNote && <span className="settings__path-note">{pathNote}</span>}
       </div>
       <div className="settings__actions">
         {actions}

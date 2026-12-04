@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { errorText } from "../../lib/errors";
 import {
@@ -21,14 +21,18 @@ import type {
 import { ConfirmModal } from "../ConfirmModal";
 import { ChoiceModal } from "./ChoiceModal";
 import { DiffModal } from "./DiffModal";
+import { HistoryPanel } from "./HistoryPanel";
 import { MappingEditor } from "./MappingEditor";
 import { OptionControl } from "./OptionControl";
 import { OptionRow } from "./OptionRow";
+import { RawEditor } from "./RawEditor";
 import { SaveBar } from "./SaveBar";
 import { TextPrompt } from "./TextPrompt";
 
 export interface ConfigPaneHandle {
   reload: () => void;
+  openRaw: () => void;
+  openHistory: () => void;
   isDirty: () => boolean;
   discardDraft: () => void;
 }
@@ -43,6 +47,81 @@ function SkeletonRows() {
       {Array.from({ length: 6 }, (_, index) => (
         <div className="skeleton" key={index} />
       ))}
+    </div>
+  );
+}
+
+function RawGate({
+  onSave,
+  onDiscard,
+  onCancel,
+}: {
+  onSave: () => void;
+  onDiscard: () => void;
+  onCancel: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      panelRef.current
+        ?.querySelector<HTMLElement>("[data-modal-close]")
+        ?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onCancel();
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [onCancel]);
+
+  return (
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Abrir YAML bruto"
+    >
+      <div className="modal-overlay__scrim" onClick={onCancel} aria-hidden="true" />
+      <div className="modal-panel confirm-modal" ref={panelRef}>
+        <header className="modal-head">
+          <h2 className="modal-title">Abrir YAML bruto?</h2>
+          <p className="modal-message">
+            Há alterações não salvas. Salve-as antes de abrir o editor bruto ou
+            descarte o rascunho.
+          </p>
+        </header>
+
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn"
+            data-focusable
+            data-modal-close
+            onClick={onCancel}
+          >
+            Cancelar
+          </button>
+          <button type="button" className="btn" data-focusable onClick={onDiscard}>
+            Descartar e abrir
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            data-focusable
+            onClick={onSave}
+          >
+            Salvar e abrir
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -78,6 +157,10 @@ export const ConfigPane = forwardRef<
   const [choiceEntry, setChoiceEntry] = useState<ConfigEntry | null>(null);
   const [mappingEntry, setMappingEntry] = useState<ConfigEntry | null>(null);
   const [blockedByLutris, setBlockedByLutris] = useState(lutrisRunning);
+  const [rawOpen, setRawOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [pendingRaw, setPendingRaw] = useState(false);
+  const [rawGate, setRawGate] = useState(false);
 
   useEffect(() => {
     setBlockedByLutris(lutrisRunning);
@@ -112,6 +195,13 @@ export const ConfigPane = forwardRef<
     onDirtyChange?.(false);
   }, [onDirtyChange]);
 
+  const openRaw = useCallback(() => {
+    if (draft.size === 0) setRawOpen(true);
+    else setRawGate(true);
+  }, [draft.size]);
+
+  const openHistory = useCallback(() => setHistoryOpen(true), []);
+
   useEffect(() => {
     onDirtyChange?.(draft.size > 0);
     // O callback pode mudar de identidade; o rascunho é o que interessa.
@@ -125,10 +215,12 @@ export const ConfigPane = forwardRef<
         discardDraft();
         void load();
       },
+      openRaw,
+      openHistory,
       isDirty: () => draft.size > 0,
       discardDraft,
     }),
-    [discardDraft, draft, load],
+    [discardDraft, draft, load, openHistory, openRaw],
   );
 
   const removeEntry = (entry: ConfigEntry) => {
@@ -196,6 +288,10 @@ export const ConfigPane = forwardRef<
       setDiffOpen(false);
       setBlockedByLutris(false);
       onDirtyChange?.(false);
+      if (pendingRaw) {
+        setPendingRaw(false);
+        setRawOpen(true);
+      }
       onToast({
         tone: "success",
         title: "Configuração salva",
@@ -242,6 +338,13 @@ export const ConfigPane = forwardRef<
     }
   };
 
+  const replaceView = (next: ConfigView) => {
+    setView(next);
+    onView?.(next);
+    setDraft(new Map());
+    onDirtyChange?.(false);
+  };
+
   const scopedEntries = (view?.groups ?? []).flatMap((group) =>
     group.entries.filter((entry) => sections.includes(entry.section)),
   );
@@ -273,7 +376,7 @@ export const ConfigPane = forwardRef<
       )}
       {state === "ready" && view?.degraded && (
         <div className="notice notice--warning" role="status">
-          Catálogo indisponível; use o YAML bruto. {view.note}
+          Catálogo indisponível; edite pelo YAML bruto. {view.note}
         </div>
       )}
       {state === "ready" && view && !view.exists && (
@@ -429,7 +532,50 @@ export const ConfigPane = forwardRef<
           saving={saving}
           blockedReason={blocked ? "Feche o Lutris para salvar." : undefined}
           onConfirm={() => void save()}
-          onClose={() => setDiffOpen(false)}
+          onClose={() => {
+            setDiffOpen(false);
+            setPendingRaw(false);
+            setRawGate(false);
+          }}
+        />
+      )}
+
+      {rawGate && (
+        <RawGate
+          onSave={() => {
+            setPendingRaw(true);
+            setRawGate(false);
+            setDiffOpen(true);
+          }}
+          onDiscard={() => {
+            discardDraft();
+            setRawGate(false);
+            setRawOpen(true);
+          }}
+          onCancel={() => setRawGate(false)}
+        />
+      )}
+
+      {rawOpen && (
+        <RawEditor
+          scope={scope}
+          lutrisRunning={lutrisRunning}
+          onSaved={replaceView}
+          onClose={() => setRawOpen(false)}
+          onToast={onToast}
+        />
+      )}
+
+      {historyOpen && (
+        <HistoryPanel
+          scope={scope}
+          lutrisRunning={lutrisRunning}
+          undoDisabledReason={
+            draft.size > 0 ? "Descarte o rascunho antes de desfazer." : undefined
+          }
+          onRestored={replaceView}
+          onClose={() => setHistoryOpen(false)}
+          onToast={onToast}
         />
       )}
 
@@ -442,6 +588,7 @@ export const ConfigPane = forwardRef<
             discardDraft();
             setStale(false);
             setDiffOpen(false);
+            setPendingRaw(false);
             void load();
           }}
           onCancel={() => setStale(false)}
