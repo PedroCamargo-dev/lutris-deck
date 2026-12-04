@@ -1,0 +1,93 @@
+import { useEffect, useRef } from "react";
+import type { DiffRow } from "../../lib/settings-draft";
+
+export function DiffModal({
+  rows,
+  saving,
+  onConfirm,
+  onClose,
+}: {
+  rows: DiffRow[];
+  saving: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      panelRef.current
+        ?.querySelector<HTMLElement>("[data-modal-close]")
+        ?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || saving) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [onClose, saving]);
+
+  return (
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Revisar alterações"
+    >
+      <div className="modal-overlay__scrim" onClick={saving ? undefined : onClose} aria-hidden="true" />
+      <div className="modal-panel diff-modal" ref={panelRef}>
+        <header className="modal-head">
+          <h2 className="modal-title">Revisar alterações</h2>
+          <p className="modal-hint">
+            {rows.length === 1
+              ? "1 alteração será gravada no arquivo."
+              : `${rows.length} alterações serão gravadas no arquivo.`}
+          </p>
+        </header>
+
+        <div className="diff-list">
+          {rows.map((row) => (
+            <div className={`diff-row ${row.remove ? "is-remove" : ""}`} key={row.key}>
+              <span className="diff-row__label">{row.label}</span>
+              <span className="diff-row__change">
+                <span className="diff-row__before">{row.before}</span>
+                <span className="diff-row__arrow" aria-hidden="true">→</span>
+                <span className="diff-row__after">{row.after}</span>
+              </span>
+            </div>
+          ))}
+          {rows.length === 0 && <p className="modal-hint">Nada para salvar.</p>}
+        </div>
+
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn"
+            data-focusable
+            data-modal-close
+            disabled={saving}
+            onClick={onClose}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            data-focusable
+            disabled={saving || rows.length === 0}
+            onClick={onConfirm}
+          >
+            {saving ? "Salvando…" : "Aplicar"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -31,7 +31,7 @@ export function SettingsHeader({
       <div className="settings__actions">
         {actions}
         {onReload && (
-          <button type="button" className="btn btn--ghost" data-focusable onClick={onReload}>
+          <button type="button" className="btn btn--ghost" data-focusable onClick={onReload} title="Recarrega o arquivo e descarta alterações não salvas">
             <RotateCw size={16} aria-hidden="true" /> Recarregar
           </button>
         )}

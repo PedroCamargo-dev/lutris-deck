@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Search, X } from "lucide-react";
 
-const ROWS: string[][] = [
+export const ROWS: string[][] = [
   ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
   ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
   ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ç"],
   ["z", "x", "c", "v", "b", "n", "m", "-", "'"],
 ];
 
-const ACCENTS = ["á", "à", "â", "ã", "é", "ê", "í", "ó", "ô", "õ", "ú", "ü", "ç"];
+export const ACCENTS = ["á", "à", "â", "ã", "é", "ê", "í", "ó", "ô", "õ", "ú", "ü", "ç"];
 
 export function SearchOverlay({
   query,

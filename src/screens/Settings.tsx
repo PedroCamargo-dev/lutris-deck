@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { SlidersHorizontal } from "lucide-react";
+import { ConfirmModal } from "../components/ConfirmModal";
 import { ConfigPane } from "../components/settings/ConfigPane";
 import type { ConfigPaneHandle } from "../components/settings/ConfigPane";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
@@ -27,6 +28,7 @@ export interface SettingsHandle {
   requestClose: () => void;
   switchTab: (delta: number) => void;
   isDirty: () => boolean;
+  removeFocused: () => void;
 }
 
 export interface PhysicalPress {
@@ -52,9 +54,12 @@ export const SettingsScreen = forwardRef<
   const [selectedRunner, setSelectedRunner] = useState("wine");
   const [visitedRunners, setVisitedRunners] = useState<string[]>([]);
   const [activeView, setActiveView] = useState<ConfigView | null>(null);
+  const [dirtyCount, setDirtyCount] = useState(0);
+  const [discardOpen, setDiscardOpen] = useState(false);
 
   const paneRefs = useRef(new Map<string, ConfigPaneHandle>());
   const viewsRef = useRef(new Map<string, ConfigView>());
+  const dirtyScopes = useRef(new Map<string, boolean>());
 
   useEffect(() => {
     setSchemaError(false);
@@ -132,14 +137,45 @@ export const SettingsScreen = forwardRef<
     [tabs],
   );
 
+  const handleDirtyChange = useCallback((key: string, dirty: boolean) => {
+    const previous = dirtyScopes.current.get(key);
+    if (previous === dirty) return;
+    dirtyScopes.current.set(key, dirty);
+    if (dirty) {
+      setDirtyCount((count) => count + 1);
+    } else if (previous) {
+      setDirtyCount((count) => Math.max(0, count - 1));
+    }
+  }, []);
+
+  const discardAll = useCallback(() => {
+    paneRefs.current.forEach((pane) => pane.discardDraft());
+    setDiscardOpen(false);
+  }, []);
+
+  const requestClose = useCallback(() => {
+    if (dirtyCount === 0) {
+      onBack();
+      return;
+    }
+    setDiscardOpen(true);
+  }, [dirtyCount, onBack]);
+
+  const removeFocused = useCallback(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const row = active?.closest(".option-row");
+    row?.querySelector<HTMLElement>("[data-settings-remove]")?.click();
+  }, []);
+
   useImperativeHandle(
     ref,
     () => ({
-      requestClose: onBack,
+      requestClose,
       switchTab,
-      isDirty: () => false,
+      isDirty: () => dirtyCount > 0,
+      removeFocused,
     }),
-    [onBack, switchTab],
+    [dirtyCount, removeFocused, requestClose, switchTab],
   );
 
   const subtitle = game
@@ -178,7 +214,7 @@ export const SettingsScreen = forwardRef<
         title={game ? `${game.name} · Configuração` : "Ajustes"}
         subtitle={subtitle}
         path={activeView?.targetPath}
-        onBack={onBack}
+        onBack={requestClose}
         onOpenLutris={onOpenLutris}
         onReload={
           activeKey === "deck"
@@ -208,6 +244,7 @@ export const SettingsScreen = forwardRef<
             title="Sistema"
             lutrisRunning={lutrisRunning}
             onToast={onToast}
+            onDirtyChange={(dirty) => handleDirtyChange("system", dirty)}
             onView={(view) => handleView("system", view)}
           />
         </div>
@@ -224,6 +261,9 @@ export const SettingsScreen = forwardRef<
               title={game.name}
               lutrisRunning={lutrisRunning}
               onToast={onToast}
+              onDirtyChange={(dirty) =>
+                handleDirtyChange(`game:${game.id}`, dirty)
+              }
               onView={(view) => handleView(`game:${game.id}`, view)}
             />
           </div>
@@ -255,6 +295,7 @@ export const SettingsScreen = forwardRef<
                   title={label}
                   lutrisRunning={lutrisRunning}
                   onToast={onToast}
+                  onDirtyChange={(dirty) => handleDirtyChange(key, dirty)}
                   onView={(view) => handleView(key, view)}
                 />
               </div>
@@ -268,6 +309,21 @@ export const SettingsScreen = forwardRef<
           </p>
         )}
       </div>
+
+      {discardOpen && (
+        <ConfirmModal
+          title="Descartar alterações?"
+          message="Há alterações ainda não salvas. Se sair agora, elas serão perdidas."
+          confirmLabel="Descartar e sair"
+          cancelLabel="Continuar editando"
+          tone="danger"
+          onConfirm={() => {
+            discardAll();
+            onBack();
+          }}
+          onCancel={() => setDiscardOpen(false)}
+        />
+      )}
     </section>
   );
 });

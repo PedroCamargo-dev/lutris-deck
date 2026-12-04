@@ -591,6 +591,26 @@ export default function App() {
       if (current.launching) return;
 
       if (current.route === "settings") {
+        const dialogs = document.querySelectorAll<HTMLElement>(
+          '[role="dialog"]:not([hidden])',
+        );
+        const dialog = dialogs[dialogs.length - 1];
+        if (dialog) {
+          if (message.kind === "nav" && message.direction) {
+            moveFocus(message.direction, dialog);
+            return;
+          }
+          if (message.kind === "button" && message.button === "back") {
+            dialog.querySelector<HTMLElement>("[data-modal-close]")?.click();
+            return;
+          }
+          if (message.kind === "button" && message.button === "confirm") {
+            activateActive();
+            return;
+          }
+          if (message.kind === "button") return;
+        }
+
         if (message.kind === "nav" && message.direction) {
           moveFocus(message.direction);
           return;
@@ -602,6 +622,9 @@ export default function App() {
             return;
           case "back":
             settingsRef.current?.requestClose();
+            return;
+          case "context":
+            settingsRef.current?.removeFocused();
             return;
           case "lb":
             settingsRef.current?.switchTab(-1);

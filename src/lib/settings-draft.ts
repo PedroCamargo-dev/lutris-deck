@@ -21,6 +21,20 @@ function entryKey(entry: ConfigEntry): string {
   return draftKey({ section: entry.section, key: entry.option, subkey: null });
 }
 
+export function changeFor(
+  entry: ConfigEntry,
+  value: unknown,
+  remove = false,
+): ConfigChange {
+  return {
+    section: entry.section,
+    key: entry.option,
+    subkey: null,
+    value: remove ? null : value,
+    remove,
+  };
+}
+
 export function setDraftChange(draft: Draft, change: ConfigChange): Draft {
   const next = new Map(draft);
   next.set(draftKey(change), change);

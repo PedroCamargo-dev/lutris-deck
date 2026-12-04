@@ -1,24 +1,165 @@
 import type { ConfigEntry } from "../../lib/types";
 import { formatValue } from "../../lib/settings-draft";
 
-export function OptionControl({ entry, value }: { entry: ConfigEntry; value: unknown }) {
-  if (value === undefined) {
-    return <span className="option-value is-unset">—</span>;
-  }
+function choiceLabel(entry: ConfigEntry, value: unknown): string {
+  const choice = entry.choices?.find(
+    (item) => JSON.stringify(item.value) === JSON.stringify(value),
+  );
+  return choice?.label ?? formatValue(value);
+}
+
+function isUnset(value: unknown): boolean {
+  return value === undefined || value === null;
+}
+
+function valueText(value: unknown): string {
+  if (isUnset(value)) return "Herdado";
+  const text = formatValue(value);
+  return text === "" ? "(vazio)" : text;
+}
+
+function ValueButton({
+  text,
+  mono,
+  unset,
+  dirty,
+  onClick,
+}: {
+  text: string;
+  mono?: boolean;
+  unset?: boolean;
+  dirty?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`option-value ${mono ? "option-value--mono" : ""} ${
+        unset ? "is-unset" : ""
+      } ${dirty ? "is-dirty" : ""}`}
+      data-focusable
+      onClick={onClick}
+    >
+      <span className="option-value__text">{text}</span>
+    </button>
+  );
+}
+
+export function OptionControl({
+  entry,
+  value,
+  dirty,
+  onToggle,
+  onRequestText,
+  onRequestChoice,
+  onRequestMapping,
+  onPickPath,
+}: {
+  entry: ConfigEntry;
+  value: unknown;
+  dirty: boolean;
+  onToggle: (next: boolean) => void;
+  onRequestText: (mode: "text" | "number") => void;
+  onRequestChoice: () => void;
+  onRequestMapping: () => void;
+  onPickPath: () => void;
+}) {
   if (entry.kind === "bool") {
     return (
-      <span className={`option-toggle ${value ? "is-on" : ""}`} aria-hidden="true">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={Boolean(value)}
+        aria-label={entry.label}
+        className={`option-toggle ${value ? "is-on" : ""} ${dirty ? "is-dirty" : ""}`}
+        data-focusable
+        onClick={() => onToggle(!value)}
+      >
         {value ? "Ligado" : "Desligado"}
-      </span>
+      </button>
     );
   }
-  if (entry.kind === "choice" || entry.kind === "choiceWithEntry" || entry.kind === "choiceWithSearch") {
-    const choice = entry.choices?.find((item) => JSON.stringify(item.value) === JSON.stringify(value));
-    return <span className="option-value">{choice?.label ?? formatValue(value)}</span>;
+
+  if (
+    entry.kind === "choice" ||
+    entry.kind === "choiceWithEntry" ||
+    entry.kind === "choiceWithSearch"
+  ) {
+    return (
+      <ValueButton
+        text={isUnset(value) ? "Herdado" : choiceLabel(entry, value)}
+        unset={isUnset(value)}
+        dirty={dirty}
+        onClick={onRequestChoice}
+      />
+    );
   }
+
   if (entry.kind === "mapping") {
-    const count = value && typeof value === "object" ? Object.keys(value).length : 0;
-    return <span className="option-value">{count} {count === 1 ? "chave" : "chaves"}</span>;
+    const count =
+      value && typeof value === "object" ? Object.keys(value).length : 0;
+    return (
+      <ValueButton
+        text={`Editar mapa (${count} ${count === 1 ? "chave" : "chaves"})`}
+        dirty={dirty}
+        onClick={onRequestMapping}
+      />
+    );
   }
-  return <span className="option-value option-value--mono">{formatValue(value)}</span>;
+
+  if (
+    entry.kind === "file" ||
+    entry.kind === "directory" ||
+    entry.kind === "folder"
+  ) {
+    return (
+      <div className={`option-control ${dirty ? "is-dirty" : ""}`}>
+        <span
+          className={`option-value option-value--mono ${
+            isUnset(value) ? "is-unset" : ""
+          }`}
+        >
+          <span className="option-value__text">{valueText(value)}</span>
+        </span>
+        <button
+          type="button"
+          className="btn btn--ghost btn--compact"
+          data-focusable
+          onClick={onPickPath}
+        >
+          Escolher…
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost btn--compact"
+          data-focusable
+          onClick={() => onRequestText("text")}
+        >
+          Digitar
+        </button>
+      </div>
+    );
+  }
+
+  if (entry.kind === "range") {
+    return (
+      <ValueButton
+        text={valueText(value)}
+        mono
+        unset={isUnset(value)}
+        dirty={dirty}
+        onClick={() => onRequestText("number")}
+      />
+    );
+  }
+
+  return (
+    <ValueButton
+      text={valueText(value)}
+      mono
+      unset={isUnset(value)}
+      dirty={dirty}
+      onClick={() => onRequestText("text")}
+    />
+  );
 }

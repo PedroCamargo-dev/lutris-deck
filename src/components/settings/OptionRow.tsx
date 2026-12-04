@@ -22,7 +22,7 @@ export function OptionRow({
           {dirty && <span className="option-row__dirty">alterado</span>}
         </div>
         {entry.help && <p className="option-row__help">{entry.help}</p>}
-        {entry.dynamicDefault && !entry.effective && (
+        {entry.dynamicDefault && (entry.effective === null || entry.effective === undefined) && (
           <p className="option-row__help">O padrão é dinâmico e não pôde ser resolvido; defina um valor.</p>
         )}
         {entry.dynamicChoices && !entry.choices?.length && (
