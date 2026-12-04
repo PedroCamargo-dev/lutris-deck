@@ -1,4 +1,5 @@
 use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
@@ -71,6 +72,9 @@ pub fn resolve_effective(
 ///
 /// Regra de ouro: nunca chamar isto com o Lutris aberto. A checagem fica na
 /// camada de comando da UI; aqui a operação é sempre reversível.
+///
+/// O arquivo final preserva o modo do original (`0600` quando o arquivo é
+/// novo) e o backup é sempre `0600`.
 pub fn atomic_write_with_backup(
     target: &Path,
     content: &[u8],
@@ -92,14 +96,15 @@ pub fn atomic_write_with_backup(
         }
     }
 
+    let mode = existing_mode(target).unwrap_or(0o600);
+
     let backup = if target.exists() {
-        let file_name = target
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("config.yml");
-        let stamp = Utc::now().format("%Y%m%d-%H%M%S%.3f");
-        let backup_path = backup_dir.join(format!("{file_name}.{stamp}.bak"));
+        let backup_path = backup_path_for(target, backup_dir);
         std::fs::copy(target, &backup_path)?;
+        std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))?;
+        // O backup precisa estar durável antes do rename substituir o original.
+        std::fs::File::open(&backup_path)?.sync_all()?;
+        sync_parent(&backup_path)?;
         Some(backup_path)
     } else {
         None
@@ -112,8 +117,15 @@ pub fn atomic_write_with_backup(
     ));
 
     {
-        let mut file = std::fs::File::create(&temp)?;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(&temp)?;
         file.write_all(content)?;
+        // O umask pode reduzir o modo pedido no `open`; reaplica o exato antes
+        // do fsync para que a mudança de modo também seja durável.
+        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
         file.sync_all()?;
     }
 
@@ -122,7 +134,62 @@ pub fn atomic_write_with_backup(
         return Err(error.into());
     }
 
+    sync_parent(target)?;
+
     Ok(backup)
+}
+
+/// Remove um arquivo guardando antes uma cópia `0600` em `backup_dir`.
+///
+/// Devolve `Ok(None)` quando o alvo não existe. O diretório pai é sincronizado
+/// para que a remoção seja durável.
+pub fn remove_with_backup(target: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
+    if !target.exists() {
+        return Ok(None);
+    }
+
+    std::fs::create_dir_all(backup_dir)?;
+
+    let backup_path = backup_path_for(target, backup_dir);
+    std::fs::copy(target, &backup_path)?;
+    std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))?;
+    // O backup precisa estar durável antes de remover o original; `backup_dir`
+    // pode estar em outro diretório que não o pai do alvo.
+    std::fs::File::open(&backup_path)?.sync_all()?;
+    sync_parent(&backup_path)?;
+    std::fs::remove_file(target)?;
+    sync_parent(target)?;
+
+    Ok(Some(backup_path))
+}
+
+/// Modo Unix (`0o777`) do arquivo, se ele existir.
+fn existing_mode(path: &Path) -> Option<u32> {
+    path.metadata()
+        .ok()
+        .map(|meta| meta.permissions().mode() & 0o777)
+}
+
+/// Nomeia o backup como `<file>.<stamp>.bak` dentro de `backup_dir`.
+///
+/// O timestamp usa resolução de nanossegundos para que duas escritas no mesmo
+/// milissegundo não sobrescrevam o backup anterior.
+fn backup_path_for(target: &Path, backup_dir: &Path) -> PathBuf {
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config.yml");
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S%.9f");
+    backup_dir.join(format!("{file_name}.{stamp}.bak"))
+}
+
+/// `fsync` do diretório pai, tornando o rename/remoção durável.
+fn sync_parent(path: &Path) -> Result<()> {
+    let Some(parent) = path.parent() else {
+        return Ok(());
+    };
+    std::fs::File::open(parent)?.sync_all()?;
+    Ok(())
 }
 
 /// Restaura um backup de forma atômica.

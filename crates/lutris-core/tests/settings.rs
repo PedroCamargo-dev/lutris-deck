@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use lutris_core::paths::{LutrisPaths, is_valid_runner_slug};
@@ -296,4 +297,127 @@ fn empty_local_env_does_not_claim_origin() {
     assert_eq!(entry.origin, Origin::System);
     assert_eq!(entry.local, None);
     assert!(!entry.overridden);
+}
+
+#[test]
+fn write_preserves_existing_mode_and_creates_0600_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("system.yml");
+    std::fs::write(&target, "system:\n  gamemode: true\n").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let backups = dir.path().join("backups");
+
+    let backup = lutris_core::config::atomic_write_with_backup(
+        &target,
+        b"system:\n  gamemode: false\n",
+        &backups,
+    )
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
+    assert_eq!(
+        std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(
+        std::fs::read_to_string(&backup).unwrap(),
+        "system:\n  gamemode: true\n"
+    );
+}
+
+#[test]
+fn new_file_is_created_0600() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("system.yml");
+    let backups = dir.path().join("backups");
+
+    let backup = lutris_core::config::atomic_write_with_backup(
+        &target,
+        b"system:\n  gamemode: true\n",
+        &backups,
+    )
+    .unwrap();
+
+    assert!(backup.is_none());
+    assert_eq!(
+        std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn write_to_readonly_directory_fails_and_preserves_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("system.yml");
+    std::fs::write(&target, "system:\n  gamemode: true\n").unwrap();
+    let backups = dir.path().join("backups");
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = lutris_core::config::atomic_write_with_backup(
+        &target,
+        b"system:\n  gamemode: false\n",
+        &backups,
+    );
+
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.is_err());
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "system:\n  gamemode: true\n"
+    );
+}
+
+#[test]
+fn failed_backup_copy_preserves_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("system.yml");
+    std::fs::write(&target, "system:\n  gamemode: true\n").unwrap();
+    let backups = dir.path().join("backups");
+    // Caminho de backup ocupado por um arquivo comum: criar o diretório e
+    // copiar o backup falham antes de qualquer toque no alvo.
+    std::fs::write(&backups, "not a directory").unwrap();
+
+    let result = lutris_core::config::atomic_write_with_backup(
+        &target,
+        b"system:\n  gamemode: false\n",
+        &backups,
+    );
+    assert!(result.is_err());
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "system:\n  gamemode: true\n"
+    );
+
+    let result = lutris_core::config::remove_with_backup(&target, &backups);
+    assert!(result.is_err());
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "system:\n  gamemode: true\n"
+    );
+}
+
+#[test]
+fn remove_with_backup_copies_0600_then_removes() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("system.yml");
+    std::fs::write(&target, "system: {}\n").unwrap();
+    let backups = dir.path().join("backups");
+
+    let backup = lutris_core::config::remove_with_backup(&target, &backups)
+        .unwrap()
+        .unwrap();
+
+    assert!(!target.exists());
+    assert_eq!(
+        std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), "system: {}\n");
+    assert!(lutris_core::config::remove_with_backup(&target, &backups)
+        .unwrap()
+        .is_none());
 }
