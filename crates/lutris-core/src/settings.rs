@@ -484,6 +484,22 @@ pub fn scope_key(scope: &ConfigScope) -> String {
     }
 }
 
+/// Lê os bytes atuais do alvo, recusando links simbólicos.
+///
+/// Devolve `(existed, bytes)`; um alvo ausente vira `(false, vec![])`.
+fn read_target(target: &ConfigTarget) -> Result<(bool, Vec<u8>)> {
+    match std::fs::symlink_metadata(&target.path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(LutrisError::ConfigSymlink);
+            }
+            Ok((true, std::fs::read(&target.path)?))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok((false, Vec::new())),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Aplica mudanças a **um único** arquivo do alvo, com backup e journal.
 ///
 /// Ordem das guardas: `guard()` (Lutris fechado) roda antes de qualquer I/O;
@@ -501,22 +517,7 @@ pub fn apply_changes(
 ) -> Result<JournalEntry> {
     guard()?;
 
-    let existed = match std::fs::symlink_metadata(&target.path) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() {
-                return Err(LutrisError::ConfigSymlink);
-            }
-            true
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(error) => return Err(error.into()),
-    };
-
-    let before_bytes = if existed {
-        std::fs::read(&target.path)?
-    } else {
-        Vec::new()
-    };
+    let (existed, before_bytes) = read_target(target)?;
 
     if sha256_hex(&before_bytes) != expected_hash {
         return Err(LutrisError::ConfigStale);
@@ -638,6 +639,209 @@ pub fn append_journal(path: &Path, entry: &JournalEntry) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Lê o histórico de escritas de um alvo, na ordem em que foi gravado.
+///
+/// Linhas vazias ou que não sejam JSON válido são ignoradas: uma escrita
+/// interrompida não pode impedir o undo das entradas anteriores.
+pub fn read_journal(path: &Path, target_path: &str) -> Result<Vec<JournalEntry>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+
+    Ok(text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<JournalEntry>(line.trim()).ok())
+        .filter(|entry| entry.target_path == target_path)
+        .collect())
+}
+
+/// Lê o YAML cru do alvo para o editor avançado.
+///
+/// Arquivo ausente devolve texto vazio e o hash de `b""`, para que a UI possa
+/// criar o arquivo a partir do mesmo contrato de hash esperado.
+pub fn read_raw(target: &ConfigTarget) -> Result<RawConfig> {
+    let (exists, text) = match std::fs::read_to_string(&target.path) {
+        Ok(text) => (true, text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (false, String::new()),
+        Err(error) => return Err(error.into()),
+    };
+
+    Ok(RawConfig {
+        path: target.path.to_string_lossy().into_owned(),
+        exists,
+        hash: sha256_hex(text.as_bytes()),
+        text,
+    })
+}
+
+/// Substitui o YAML inteiro do alvo, com backup e journal.
+///
+/// Mesmas guardas de `apply_changes`: `guard()`, recusa de link simbólico e
+/// hash esperado. O texto precisa ser um mapa na raiz (ou vazio). `Err`
+/// significa "nada mudou": uma falha ao registrar o journal reverte a escrita.
+pub fn save_raw(
+    target: &ConfigTarget,
+    text: &str,
+    expected_hash: &str,
+    journal_path: &Path,
+    backup_dir: &Path,
+    guard: impl FnOnce() -> Result<()>,
+) -> Result<JournalEntry> {
+    guard()?;
+
+    let (existed, before_bytes) = read_target(target)?;
+    if sha256_hex(&before_bytes) != expected_hash {
+        return Err(LutrisError::ConfigStale);
+    }
+
+    if !text.is_empty() {
+        let parsed: serde_yaml::Value = serde_yaml::from_str(text).map_err(|error| {
+            LutrisError::Config(format!("YAML inválido, nada foi escrito: {error}"))
+        })?;
+        if !parsed.is_mapping() {
+            return Err(LutrisError::Config(
+                "o YAML precisa ter um mapa na raiz; nada foi escrito".into(),
+            ));
+        }
+    }
+
+    let bytes = text.as_bytes();
+    let backup = atomic_write_with_backup(&target.path, bytes, backup_dir)?;
+    let entry = JournalEntry {
+        id: journal_id(),
+        at: Utc::now().timestamp(),
+        scope: scope_key(&target.scope),
+        target_path: target.path.to_string_lossy().into_owned(),
+        kind: "raw".to_string(),
+        changes: Vec::new(),
+        backup: backup
+            .as_ref()
+            .map(|path| path.to_string_lossy().into_owned()),
+        created: !existed,
+        result_hash: sha256_hex(bytes),
+        undoes: None,
+    };
+
+    if let Err(journal_error) = append_journal(journal_path, &entry) {
+        return match rollback_after_journal_failure(
+            &target.path,
+            existed,
+            &before_bytes,
+            backup_dir,
+        ) {
+            Ok(()) => Err(journal_error),
+            Err(rollback_error) => Err(LutrisError::Config(format!(
+                "journal falhou: {journal_error}; rollback falhou: {rollback_error}"
+            ))),
+        };
+    }
+
+    Ok(entry)
+}
+
+/// Desfaz a última escrita ainda não desfeita do alvo.
+///
+/// A escolha é sempre a entrada mais recente com `kind != "undo"` cujo `id`
+/// não apareça em nenhum `undoes`. Antes de tocar no arquivo, o hash atual
+/// precisa bater com o `result_hash` da entrada; caso contrário o arquivo mudou
+/// fora do Deck e a operação é recusada com `ConfigStale`.
+pub fn undo_last(
+    target: &ConfigTarget,
+    journal_path: &Path,
+    backup_dir: &Path,
+    guard: impl FnOnce() -> Result<()>,
+) -> Result<JournalEntry> {
+    guard()?;
+
+    let (existed, before_bytes) = read_target(target)?;
+    let target_key = target.path.to_string_lossy();
+    let entries = read_journal(journal_path, target_key.as_ref())?;
+
+    let undone: Vec<&str> = entries
+        .iter()
+        .filter_map(|entry| entry.undoes.as_deref())
+        .collect();
+    let entry = entries
+        .iter()
+        .rev()
+        .find(|entry| entry.kind != "undo" && !undone.contains(&entry.id.as_str()))
+        .cloned()
+        .ok_or_else(|| LutrisError::Config("não há alteração para desfazer".into()))?;
+
+    if (entry.created && !existed) || sha256_hex(&before_bytes) != entry.result_hash {
+        return Err(LutrisError::ConfigStale);
+    }
+
+    let (result_hash, backup, created) = if entry.created {
+        let removed = remove_with_backup(&target.path, backup_dir)?;
+        (
+            sha256_hex(b""),
+            removed.map(|path| path.to_string_lossy().into_owned()),
+            true,
+        )
+    } else {
+        let backup_path = entry
+            .backup
+            .clone()
+            .ok_or_else(|| LutrisError::Config("a entrada não tem backup para restaurar".into()))?;
+        let content = std::fs::read(&backup_path)?;
+        let restored = atomic_write_with_backup(&target.path, &content, backup_dir)?;
+        (
+            sha256_hex(&content),
+            restored.map(|path| path.to_string_lossy().into_owned()),
+            false,
+        )
+    };
+
+    let undo_entry = JournalEntry {
+        id: journal_id(),
+        at: Utc::now().timestamp(),
+        scope: scope_key(&target.scope),
+        target_path: target_key.into_owned(),
+        kind: "undo".to_string(),
+        changes: Vec::new(),
+        backup,
+        created,
+        result_hash,
+        undoes: Some(entry.id.clone()),
+    };
+
+    if let Err(journal_error) = append_journal(journal_path, &undo_entry) {
+        return match rollback_after_journal_failure(
+            &target.path,
+            existed,
+            &before_bytes,
+            backup_dir,
+        ) {
+            Ok(()) => Err(journal_error),
+            Err(rollback_error) => Err(LutrisError::Config(format!(
+                "journal falhou: {journal_error}; rollback falhou: {rollback_error}"
+            ))),
+        };
+    }
+
+    Ok(undo_entry)
+}
+
+/// Devolve o alvo ao estado anterior quando o journal não pôde ser anexado.
+///
+/// Usa os bytes crus guardados pelo chamador (sem validação de YAML) e remove o
+/// arquivo quando a operação o criou.
+fn rollback_after_journal_failure(
+    target: &Path,
+    existed: bool,
+    before_bytes: &[u8],
+    backup_dir: &Path,
+) -> Result<()> {
+    if existed {
+        restore_bytes_atomic(target, before_bytes)
+    } else {
+        remove_with_backup(target, backup_dir).map(|_| ())
+    }
 }
 
 /// Interpreta o YAML do alvo: vazio/comentário vira mapa vazio; a raiz precisa
