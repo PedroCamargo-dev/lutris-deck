@@ -1123,6 +1123,34 @@ fn readonly_directory_aborts_without_journal_and_preserves_original() {
     assert_eq!(std::fs::read(&target.path).unwrap(), before);
     assert!(!journal.exists());
 }
+
+#[test]
+fn journal_failure_rolls_back_applied_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game:\n  args: --old\n").unwrap();
+    let target = game_target(root);
+    let before = std::fs::read(&target.path).unwrap();
+    // Um diretório no lugar do arquivo de journal faz o append falhar depois do write.
+    let journal = root.join("journal-is-a-directory");
+    std::fs::create_dir_all(&journal).unwrap();
+
+    let result = apply_changes(
+        &target,
+        &[change("game", "args", serde_json::json!("--new"))],
+        &hash_of(&target.path),
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&target.path).unwrap(), before);
+}
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -1148,19 +1176,19 @@ Expected: FAIL — `apply_changes` e os erros novos não existem.
 5. Para cada change: `target.sections` precisa conter `change.section`; crie/obtenha o mapping; se `subkey`, o valor da chave precisa ser mapping (ou ausente) e set/remove a subchave; senão set/remove a chave. Registre `before`/`after` em `JournalChange`.
 6. Remova mapas vazios das seções tocadas; não toque em outras seções.
 7. Serialize com `serde_yaml::to_string` e garanta newline final.
-8. `atomic_write_with_backup(&target.path, bytes, backup_dir)`.
+8. `atomic_write_with_backup(&target.path, bytes, backup_dir)`. Guarde `before_bytes` (lidos no passo 3) e `created` (se o arquivo existia).
 9. Monte `JournalEntry` (`id` = nanos + contador atômico; `at` = `Utc::now().timestamp()`; `scope` = `scope_key`; `target_path`; `kind: "apply"`; `changes`; `backup`; `created: !existed`; `result_hash` = hash dos bytes escritos; `undoes: None`).
-10. `append_journal` (create/append, `0600`, `sync_all`).
+10. `append_journal` (create/append, `0600`, `sync_all` + fsync do diretório pai depois de criar). **Se o journal falhar, reverta o alvo** antes de devolver erro: se `created`, `remove_with_backup(&target.path, backup_dir)`; senão `atomic_write_with_backup(&target.path, &before_bytes, backup_dir)`. Se o rollback também falhar, devolva `LutrisError::Config(format!("journal falhou: {journal_error}; rollback falhou: {rollback_error}"))`. Só devolva `Ok` depois de anexar a entrada; assim `Err` continua significando “nada mudou”.
 11. Devolva a entry.
 
-`append_journal` cria o diretório pai, abre com `OpenOptions::new().create(true).append(true).mode(0o600)`, serializa uma linha JSON + `\n`, escreve e `sync_all`. Depois do open, `set_permissions(0o600)` best-effort para arquivos já existentes.
+`append_journal` cria o diretório pai, abre com `OpenOptions::new().create(true).append(true).mode(0o600)`, serializa uma linha JSON + `\n`, escreve e `sync_all`. Depois do open, `set_permissions(0o600)` best-effort para arquivos já existentes. Se o arquivo foi criado agora, faça `File::open(parent)?.sync_all()` para tornar durável a entrada de diretório.
 
 `scope_key`: `system`, `runner:<slug>`, `game:<id>`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `cargo test --manifest-path crates/lutris-core/Cargo.toml --test settings`
-Expected: PASS (todos os testes de view/escrita + 10 novos).
+Expected: PASS (todos os testes de view/escrita + 11 novos).
 
 - [ ] **Step 5: Commit**
 
@@ -1417,16 +1445,16 @@ Expected: FAIL — funções não existem.
 `read_raw`: lê o texto (vazio se ausente), `exists`, `hash` (hash de `b""` se ausente), `path`.
 
 `save_raw`:
-1. `guard()?`; symlink → `ConfigSymlink`; hash atual ≠ `expected_hash` → `ConfigStale`.
+1. `guard()?`; symlink → `ConfigSymlink`; hash atual ≠ `expected_hash` → `ConfigStale`. Guarde `before_bytes` e `created`.
 2. Se o texto não estiver vazio, parseie; raiz precisa ser mapping → senão `LutrisError::Config`.
-3. `atomic_write_with_backup`; `JournalEntry` com `kind: "raw"`, `changes: []`, `backup`, `created`, `result_hash`; `append_journal`.
+3. `atomic_write_with_backup`; `JournalEntry` com `kind: "raw"`, `changes: []`, `backup`, `created`, `result_hash`; `append_journal`. Se o journal falhar, reverta como em `apply_changes` (remove se `created`, senão reescreve `before_bytes`) e devolva o erro; `Err` significa “nada mudou”.
 
 `undo_last`:
-1. `guard()?`; se `target.path` existir e `symlink_metadata(...).file_type().is_symlink()` → `ConfigSymlink`; `read_journal`; ache a última entry com `kind != "undo"` cujo `id` não aparece em nenhum `undoes`. Se não houver, `LutrisError::Config("não há alteração para desfazer")`.
+1. `guard()?`; se `target.path` existir e `symlink_metadata(...).file_type().is_symlink()` → `ConfigSymlink`; `read_journal`; ache a última entry com `kind != "undo"` cujo `id` não aparece em nenhum `undoes`. Se não houver, `LutrisError::Config("não há alteração para desfazer")`. Guarde os bytes/`exists` atuais para rollback.
 2. Leia os bytes atuais; se `entry.created` e o arquivo não existir, ou hash atual ≠ `entry.result_hash`, → `ConfigStale`.
 3. Se `entry.created`: `remove_with_backup`; `result_hash` = hash de `b""`; `backup` = backup da remoção; `created = true`.
 4. Senão: exija `entry.backup`; leia os bytes do backup; `atomic_write_with_backup` (gera um backup do estado atual); `result_hash` = hash dos bytes restaurados; `backup` = backup recém-criado; `created = false`.
-5. Anexe entry `kind: "undo"`, `changes: []`, `undoes: Some(entry.id)`, `result_hash`, `backup`; devolva.
+5. Anexe entry `kind: "undo"`, `changes: []`, `undoes: Some(entry.id)`, `result_hash`, `backup`. Se o journal falhar, restaure o estado pré-undo (se existia, reescreva os bytes guardados; senão remova) e devolva o erro; devolva a entry só depois do journal.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
