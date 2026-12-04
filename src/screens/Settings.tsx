@@ -6,13 +6,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { FileCode2, FolderOpen, History, SlidersHorizontal } from "lucide-react";
+import {
+  ExternalLink,
+  FileCode2,
+  FolderOpen,
+  History,
+  SlidersHorizontal,
+} from "lucide-react";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConfigPane } from "../components/settings/ConfigPane";
 import type { ConfigPaneHandle } from "../components/settings/ConfigPane";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
 import { SettingsTabs } from "../components/settings/SettingsTabs";
 import { api } from "../lib/api";
+import { runnerName } from "../lib/format";
 import type {
   ConfigView,
   DeckSettings,
@@ -49,7 +56,9 @@ export const SettingsScreen = forwardRef<
     lutrisRunning: boolean;
   }
 >(function SettingsScreen({ game, onBack, onOpenLutris, onToast, lutrisRunning }, ref) {
-  const [tab, setTab] = useState<SettingsTab>("system");
+  const gameId = game?.id ?? null;
+  const gameRunner = game?.runner ?? null;
+  const [tab, setTab] = useState<SettingsTab>(gameId === null ? "system" : "game");
   const [schema, setSchema] = useState<SchemaResponse | null>(null);
   const [schemaError, setSchemaError] = useState(false);
   const [selectedRunner, setSelectedRunner] = useState("wine");
@@ -84,10 +93,16 @@ export const SettingsScreen = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schema]);
 
+  useEffect(() => {
+    setTab(gameId === null ? "system" : "game");
+  }, [gameId]);
+
   const tabs: Array<{ id: SettingsTab; label: string }> = game
     ? [
         { id: "game", label: "Jogo" },
-        { id: "runner", label: game.runner ?? "Runner" },
+        ...(gameRunner
+          ? [{ id: "runner" as SettingsTab, label: runnerName(gameRunner) ?? "Runner" }]
+          : []),
         { id: "system", label: "Sistema" },
       ]
     : [
@@ -97,14 +112,22 @@ export const SettingsScreen = forwardRef<
       ];
 
   const activeKey = game
-    ? tab === "system"
-      ? "system"
-      : `game:${game.id}`
+    ? `game:${game.id}`
     : tab === "system"
       ? "system"
       : tab === "runner"
         ? `runner:${selectedRunner}`
         : "deck";
+
+  // Um único pane para o arquivo do jogo; a aba só filtra as seções.
+  const gameSections =
+    tab === "runner" && gameRunner
+      ? [gameRunner]
+      : tab === "system" && game
+        ? ["system"]
+        : ["game"];
+
+  const gameFileMissing = Boolean(game) && !game?.configPath;
 
   const activeKeyRef = useRef(activeKey);
   activeKeyRef.current = activeKey;
@@ -190,6 +213,17 @@ export const SettingsScreen = forwardRef<
           ? "Comportamento do Deck e dos controles."
           : "Sistema, runners e comportamento do Deck.";
 
+  const headerPath = game ? game.configPath ?? undefined : activeView?.targetPath;
+  const headerPathNote = game
+    ? game.configPath
+      ? activeView && !activeView.exists
+        ? "arquivo será criado"
+        : undefined
+      : "sem arquivo de configuração"
+    : activeView && !activeView.exists
+      ? "arquivo será criado"
+      : undefined;
+
   const runnerTrail =
     !game && tab === "runner" && schema ? (
       <div className="settings__trail chips" role="group" aria-label="Runners">
@@ -215,12 +249,10 @@ export const SettingsScreen = forwardRef<
       <SettingsHeader
         title={game ? `${game.name} · Configuração` : "Ajustes"}
         subtitle={subtitle}
-        path={activeView?.targetPath}
-        pathNote={
-          activeView && !activeView.exists ? "arquivo será criado" : undefined
-        }
+        path={headerPath}
+        pathNote={headerPathNote}
         actions={
-          tab === "deck" ? undefined : (
+          tab === "deck" || gameFileMissing ? undefined : (
             <>
               <button
                 type="button"
@@ -260,7 +292,7 @@ export const SettingsScreen = forwardRef<
         onBack={requestClose}
         onOpenLutris={onOpenLutris}
         onReload={
-          activeKey === "deck"
+          activeKey === "deck" || gameFileMissing
             ? undefined
             : () => paneRefs.current.get(activeKey)?.reload()
         }
@@ -276,7 +308,7 @@ export const SettingsScreen = forwardRef<
           </div>
         )}
 
-        <div hidden={tab !== "system"}>
+        <div hidden={Boolean(game) || tab !== "system"}>
           <ConfigPane
             ref={(handle) => {
               if (handle) paneRefs.current.set("system", handle);
@@ -292,15 +324,15 @@ export const SettingsScreen = forwardRef<
           />
         </div>
 
-        {game && (
-          <div hidden={tab !== "game" && tab !== "runner"}>
+        {game &&
+          (game.configPath ? (
             <ConfigPane
               ref={(handle) => {
                 if (handle) paneRefs.current.set(`game:${game.id}`, handle);
                 else paneRefs.current.delete(`game:${game.id}`);
               }}
               scope={{ kind: "game", gameId: game.id }}
-              sections={["game"]}
+              sections={gameSections}
               title={game.name}
               lutrisRunning={lutrisRunning}
               onToast={onToast}
@@ -309,8 +341,26 @@ export const SettingsScreen = forwardRef<
               }
               onView={(view) => handleView(`game:${game.id}`, view)}
             />
-          </div>
-        )}
+          ) : (
+            <div className="settings__missing" role="status">
+              <p>
+                O Lutris não registrou um arquivo de configuração para este
+                jogo.
+              </p>
+              <p>
+                Sem esse arquivo o Deck não tem onde gravar as mudanças e não
+                adivinha caminhos. Configure o jogo pelo Lutris.
+              </p>
+              <button
+                type="button"
+                className="btn"
+                data-focusable
+                onClick={onOpenLutris}
+              >
+                <ExternalLink size={16} aria-hidden="true" /> Abrir Lutris
+              </button>
+            </div>
+          ))}
 
         {!game && tab === "runner" && !schema && (
           <p className="settings__placeholder">

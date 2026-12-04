@@ -189,6 +189,7 @@ export function GamePage({
               type="button"
               className="btn btn--ghost"
               data-focusable
+              data-game-configure
               onClick={onConfigure}
             >
               <Settings2 size={17} aria-hidden="true" /> Configurar
@@ -221,8 +222,10 @@ export function GamePage({
             </button>
           </div>
           <p className="game-page__note">
-            Ajustes por jogo e de runner chegam no Marco 3. O Deck não apaga
-            arquivos de jogo; “Desinstalar” abre o Lutris para você decidir.
+            “Configurar” edita apenas o arquivo deste jogo. As opções de runner
+            e sistema mostradas ali também são gravadas neste arquivo, sem
+            afetar os outros jogos. “Desinstalar” abre o Lutris para você
+            decidir.
           </p>
         </section>
       </div>

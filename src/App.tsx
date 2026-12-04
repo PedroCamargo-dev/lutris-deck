@@ -74,6 +74,7 @@ export default function App() {
 
   const gridRef = useRef<GridHandle | null>(null);
   const settingsRef = useRef<SettingsHandle | null>(null);
+  const settingsReturnFocus = useRef(false);
   const toastSeq = useRef(0);
   const physicalSeq = useRef(0);
   const stateRef = useRef({
@@ -141,14 +142,25 @@ export default function App() {
     void load();
   }, [load]);
 
-  const go = useCallback((next: Route) => {
-    setPanelGame(null);
-    setZone("nav");
-    setSearchOpen(false);
-    if (next !== "game") setGamePage(null);
-    if (next !== "settings") setSettingsGame(null);
-    setRoute(next);
-  }, []);
+  const go = useCallback(
+    (next: Route) => {
+      if (stateRef.current.route === "settings" && settingsRef.current?.isDirty()) {
+        pushToast({
+          tone: "info",
+          title: "Salve ou descarte as alterações",
+          detail: "Pressione B para sair e descartar o rascunho.",
+        });
+        return;
+      }
+      setPanelGame(null);
+      setZone("nav");
+      setSearchOpen(false);
+      if (next !== "game") setGamePage(null);
+      if (next !== "settings") setSettingsGame(null);
+      setRoute(next);
+    },
+    [pushToast],
+  );
 
   const openSettings = useCallback(() => {
     setSettingsGame(null);
@@ -161,9 +173,11 @@ export default function App() {
 
   const handleBackFromSettings = useCallback(() => {
     if (stateRef.current.settingsGame) {
+      settingsReturnFocus.current = true;
+      setSettingsGame(null);
       setRoute("game");
       window.setTimeout(() => {
-        focusFirst(".game-page [data-game-configure]") || focusFirst(".game-page [data-focusable]");
+        focusFirst(".game-page [data-game-configure]");
       }, 90);
       return;
     }
@@ -292,13 +306,15 @@ export default function App() {
   );
 
   const handleConfigure = useCallback(() => {
-    pushToast({
-      tone: "info",
-      title: "Configuração por jogo chega no Marco 3",
-      detail: "Por enquanto, use Abrir no Lutris.",
-      action: { label: "Abrir no Lutris", onClick: handleOpenLutris },
-    });
-  }, [handleOpenLutris, pushToast]);
+    const page = stateRef.current.gamePage;
+    if (!page) return;
+    setSettingsGame(page);
+    setPanelGame(null);
+    setSearchOpen(false);
+    setZone("nav");
+    setRoute("settings");
+    void api.environment().then(setEnvironment).catch(() => {});
+  }, []);
 
   const handleUninstall = useCallback(() => {
     pushToast({
@@ -837,7 +853,12 @@ export default function App() {
     if (boot !== "ready") return;
     const timer = window.setTimeout(() => {
       if (route === "game") {
-        if (!focusFirst(".game-page__play")) {
+        if (settingsReturnFocus.current) {
+          settingsReturnFocus.current = false;
+          if (!focusFirst(".game-page [data-game-configure]")) {
+            focusFirst(".game-page [data-focusable]");
+          }
+        } else if (!focusFirst(".game-page__play")) {
           focusFirst(".game-page [data-focusable]");
         }
       } else if (route === "library") {

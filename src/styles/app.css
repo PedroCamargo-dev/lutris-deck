@@ -1723,6 +1723,28 @@
   font-size: 13px;
 }
 
+.settings__missing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 62ch;
+  padding: 22px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--paper-mute);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.settings__missing p {
+  margin: 0;
+}
+
+.settings__missing .btn {
+  margin-top: 6px;
+}
+
 .settings-tabs-wrap {
   display: flex;
   flex-wrap: wrap;
