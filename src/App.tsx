@@ -1,0 +1,949 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, isDemo } from "./lib/api";
+import { formatDuration } from "./lib/format";
+import { activateActive, focusFirst, moveFocus, scrollPage } from "./lib/focus";
+import { useGameEvents, useGamepad, useKeyboard } from "./lib/gamepad";
+import type {
+  Dir,
+  EnvironmentInfo,
+  Game,
+  GameExitedEvent,
+  GamepadMessage,
+  GameRunningEvent,
+  GlyphFamily,
+  HomeData,
+  Route,
+  RunningInfo,
+  SessionRecord,
+  SessionStats,
+  ToastMessage,
+} from "./lib/types";
+import { Backdrop } from "./components/Backdrop";
+import { HintBar } from "./components/HintBar";
+import { Home } from "./components/Home";
+import { GamePage } from "./components/GamePage";
+import type { GridHandle } from "./components/CoverGrid";
+import { LaunchOverlay, QuickPanel, RunningBanner, ToastStack } from "./components/Overlays";
+import { SearchOverlay } from "./components/SearchOverlay";
+import { ErrorScreen, Splash } from "./components/States";
+import { TopBar } from "./components/TopBar";
+import { Library } from "./screens/Library";
+import { System } from "./screens/System";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/app.css";
+
+const routeOrder: Route[] = ["home", "library", "system"];
+
+function normalizeFamily(value: string | null | undefined): GlyphFamily {
+  if (value === "xbox" || value === "playstation" || value === "switch" || value === "keyboard") {
+    return value;
+  }
+  return value ? "generic" : "keyboard";
+}
+
+function errorText(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const candidate = error as { message?: unknown; code?: unknown };
+    if (typeof candidate.message === "string") return candidate.message;
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return String(error);
+    }
+  }
+  return String(error);
+}
+
+export default function App() {
+  const [boot, setBoot] = useState<"loading" | "ready" | "error">("loading");
+  const [bootError, setBootError] = useState("");
+  const [environment, setEnvironment] = useState<EnvironmentInfo | null>(null);
+  const [home, setHome] = useState<HomeData | null>(null);
+  const [games, setGames] = useState<Game[]>([]);
+  const [route, setRoute] = useState<Route>("home");
+  const [zone, setZone] = useState<"nav" | "grid">("nav");
+  const [family, setFamily] = useState<GlyphFamily>("keyboard");
+  const [focusedGame, setFocusedGame] = useState<Game | null>(null);
+  const [panelGame, setPanelGame] = useState<Game | null>(null);
+  const [launching, setLaunching] = useState<Game | null>(null);
+  const [runningGame, setRunningGame] = useState<RunningInfo | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [version, setVersion] = useState<string | null>(null);
+  const [lastSession, setLastSession] = useState<SessionRecord | null>(null);
+  const [gamePage, setGamePage] = useState<Game | null>(null);
+  const [returnRoute, setReturnRoute] = useState<Route>("library");
+  const [gameStats, setGameStats] = useState<SessionStats | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResultCount, setSearchResultCount] = useState(0);
+
+  const gridRef = useRef<GridHandle | null>(null);
+  const toastSeq = useRef(0);
+  const stateRef = useRef({
+    route,
+    zone,
+    panelGame,
+    launching,
+    focusedGame,
+    runningGame,
+    gamePage,
+    returnRoute,
+    searchOpen,
+  });
+  stateRef.current = {
+    route,
+    zone,
+    panelGame,
+    launching,
+    focusedGame,
+    runningGame,
+    gamePage,
+    returnRoute,
+    searchOpen,
+  };
+
+  const pushToast = useCallback((toast: Omit<ToastMessage, "id">) => {
+    const id = ++toastSeq.current;
+    setToasts((list) => [...list.slice(-2), { id, ...toast }]);
+    const ttl = toast.tone === "danger" ? 12_000 : 6_500;
+    window.setTimeout(() => {
+      setToasts((list) => list.filter((item) => item.id !== id));
+    }, ttl);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((list) => list.filter((item) => item.id !== id));
+  }, []);
+
+  const load = useCallback(async () => {
+    setBoot("loading");
+    setBootError("");
+    try {
+      const [env, homeData, gameList] = await Promise.all([
+        api.environment(),
+        api.home(),
+        api.games(),
+      ]);
+      setEnvironment(env);
+      setHome(homeData);
+      setGames(gameList);
+      if (env.gamepad.family) setFamily(normalizeFamily(env.gamepad.family));
+      setBoot("ready");
+      const last = await api.lastSession().catch(() => null);
+      setLastSession(last);
+    } catch (error) {
+      setBootError(errorText(error));
+      setBoot("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const go = useCallback((next: Route) => {
+    setPanelGame(null);
+    setZone("nav");
+    setSearchOpen(false);
+    if (next !== "game") setGamePage(null);
+    setRoute(next);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    setPanelGame(null);
+    window.setTimeout(() => {
+      if (stateRef.current.route === "library") {
+        gridRef.current?.focusCurrent();
+      } else if (!focusFirst(".hero [data-focusable]")) {
+        focusFirst(".state [data-focusable]") || focusFirst();
+      }
+    }, 40);
+  }, []);
+
+  const handleOpenLutris = useCallback(() => {
+    api.openInLutris().catch((error) => {
+      pushToast({
+        tone: "danger",
+        title: "Não foi possível abrir o Lutris",
+        detail: errorText(error),
+      });
+    });
+  }, [pushToast]);
+
+  const handleOpenPath = useCallback(
+    (path: string) => {
+      api.openPath(path).catch((error) => {
+        pushToast({
+          tone: "danger",
+          title: "Não foi possível abrir o caminho",
+          detail: errorText(error),
+        });
+      });
+    },
+    [pushToast],
+  );
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    window.setTimeout(() => {
+      if (stateRef.current.route === "library") {
+        gridRef.current?.focusCurrent();
+      }
+    }, 60);
+  }, []);
+
+  const handleOpenGame = useCallback((game: Game) => {
+    const currentRoute = stateRef.current.route;
+    setReturnRoute(
+      currentRoute === "game"
+        ? stateRef.current.returnRoute
+        : currentRoute === "system"
+          ? "library"
+          : currentRoute,
+    );
+    setGamePage(game);
+    setFocusedGame(game);
+    setPanelGame(null);
+    setGameStats(null);
+    setRoute("game");
+    api
+      .sessionStats(game.id)
+      .then(setGameStats)
+      .catch(() => setGameStats(null));
+  }, []);
+
+  const handleBackFromGame = useCallback(() => {
+    const target = stateRef.current.returnRoute;
+    setGamePage(null);
+    setRoute(target === "game" ? "library" : target);
+  }, []);
+
+  const handleChangeCover = useCallback(
+    async (game: Game) => {
+      try {
+        const source = await api.pickImage();
+        if (!source) return;
+        const updated = await api.setCover(game.id, source);
+        setGamePage(updated);
+        setFocusedGame(updated);
+        const [homeData, list] = await Promise.all([api.home(), api.games()]);
+        setHome(homeData);
+        setGames(list);
+        pushToast({
+          tone: "success",
+          title: "Capa atualizada",
+          detail: "A capa anterior foi salva em backup.",
+        });
+      } catch (error) {
+        pushToast({
+          tone: "danger",
+          title: "Não foi possível trocar a capa",
+          detail: errorText(error),
+        });
+      }
+    },
+    [pushToast],
+  );
+
+  const handleIgdbCover = useCallback(
+    async (game: Game) => {
+      try {
+        const updated = await api.fetchIgdbCover(game.id);
+        setGamePage(updated);
+        setFocusedGame(updated);
+        const [homeData, list] = await Promise.all([api.home(), api.games()]);
+        setHome(homeData);
+        setGames(list);
+        pushToast({
+          tone: "success",
+          title: "Capa do IGDB aplicada",
+          detail: "A capa anterior foi salva em backup.",
+        });
+      } catch (error) {
+        pushToast({
+          tone: "danger",
+          title: "Não foi possível buscar a capa no IGDB",
+          detail: errorText(error),
+        });
+      }
+    },
+    [pushToast],
+  );
+
+  const handleConfigure = useCallback(() => {
+    pushToast({
+      tone: "info",
+      title: "Configuração por jogo chega no Marco 3",
+      detail: "Por enquanto, use Abrir no Lutris.",
+      action: { label: "Abrir no Lutris", onClick: handleOpenLutris },
+    });
+  }, [handleOpenLutris, pushToast]);
+
+  const handleUninstall = useCallback(() => {
+    pushToast({
+      tone: "info",
+      title: "Desinstalação pelo Lutris",
+      detail: "O Deck não apaga arquivos de jogo. Abra o Lutris para desinstalar.",
+    });
+    handleOpenLutris();
+  }, [handleOpenLutris, pushToast]);
+
+  const handlePlay = useCallback(
+    async (game: Game) => {
+      if (!game.installed) {
+        setPanelGame(game);
+        pushToast({
+          tone: "info",
+          title: `${game.name} não está instalado`,
+          detail: "Abra o Lutris para instalar. O Deck não simula instalação.",
+        });
+        return;
+      }
+
+      let liveEnvironment: EnvironmentInfo | null = null;
+      try {
+        liveEnvironment = await api.environment();
+        setEnvironment(liveEnvironment);
+      } catch {
+        /* o backend ainda faz a checagem final */
+      }
+
+      if (liveEnvironment?.lutrisRunning) {
+        pushToast({
+          tone: "info",
+          title: "O Lutris está aberto",
+          detail:
+            "Feche o Lutris para o Deck lançar e voltar sozinho. Ou abra o jogo por lá.",
+          action: { label: "Abrir no Lutris", onClick: handleOpenLutris },
+        });
+        return;
+      }
+
+      setPanelGame(null);
+      setLaunching(game);
+      try {
+        await api.launch(game.id);
+        if (isDemo) {
+          window.setTimeout(() => {
+            setLaunching(null);
+            pushToast({
+              tone: "success",
+              title: `${game.name} encerrado`,
+              detail: "Sessão de demonstração · 1 min 42 s",
+            });
+          }, 2_400);
+        }
+      } catch (error) {
+        setLaunching(null);
+        const code = (error as { code?: string })?.code;
+        if (code === "lutris_running") {
+          pushToast({
+            tone: "info",
+            title: "O Lutris está aberto",
+            detail:
+              "Feche o Lutris para o Deck lançar e voltar sozinho. Ou abra o jogo por lá.",
+            action: { label: "Abrir no Lutris", onClick: handleOpenLutris },
+          });
+        } else {
+          pushToast({
+            tone: "danger",
+            title: "Não foi possível abrir o jogo",
+            detail: errorText(error),
+            action: { label: "Abrir Lutris", onClick: handleOpenLutris },
+          });
+        }
+      }
+    },
+    [handleOpenLutris, pushToast],
+  );
+
+  const refreshQuiet = useCallback(async () => {
+    try {
+      const [env, homeData, gameList] = await Promise.all([
+        api.environment(),
+        api.home(),
+        api.games(),
+      ]);
+      setEnvironment(env);
+      setHome(homeData);
+      setGames(gameList);
+      const page = stateRef.current.gamePage;
+      if (page) {
+        api
+          .game(page.id)
+          .then((game) => {
+            setGamePage(game);
+            setFocusedGame(game);
+          })
+          .catch(() => {});
+      }
+    } catch {
+      /* silencioso: o jogador já viu o resultado da sessão */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (boot !== "ready") return;
+    const onFocus = () => {
+      void refreshQuiet();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [boot, refreshQuiet]);
+
+  const handleRefresh = useCallback(async () => {
+    try {
+      const [env, homeData, gameList] = await Promise.all([
+        api.reloadEnvironment(),
+        api.home(),
+        api.games(),
+      ]);
+      setEnvironment(env);
+      setHome(homeData);
+      setGames(gameList);
+      pushToast({
+        tone: "success",
+        title: "Dados recarregados",
+        detail: `${gameList.length} jogos no banco do Lutris.`,
+      });
+    } catch (error) {
+      pushToast({
+        tone: "danger",
+        title: "Falha ao recarregar",
+        detail: errorText(error),
+      });
+    }
+  }, [pushToast]);
+
+  const handleCheckVersion = useCallback(async () => {
+    try {
+      const value = await api.version();
+      setVersion(value);
+      if (!value) {
+        pushToast({
+          tone: "info",
+          title: "Versão não encontrada",
+          detail: "O binário do Lutris não respondeu a --version.",
+        });
+      }
+    } catch (error) {
+      pushToast({
+        tone: "danger",
+        title: "Falha ao verificar a versão",
+        detail: errorText(error),
+      });
+    }
+  }, [pushToast]);
+
+  const handleRunning = useCallback(
+    (event: GameRunningEvent) => {
+      setLaunching(null);
+      setRunningGame({ gameId: event.gameId, name: event.name, pid: event.pid });
+      window.setTimeout(refreshQuiet, 1_200);
+    },
+    [refreshQuiet],
+  );
+
+  const handleExited = useCallback(
+    (event: GameExitedEvent) => {
+      setLaunching(null);
+      setRunningGame(null);
+      setLastSession({
+        gameId: event.gameId,
+        gameName: event.name,
+        startedAt: Math.floor((Date.now() - event.durationMs) / 1000),
+        endedAt: Math.floor(Date.now() / 1000),
+        durationMs: event.durationMs,
+        exitCode: event.exitCode,
+        logPath: event.logPath,
+      });
+      const tone = event.stopped ? "success" : event.crashed ? "danger" : "success";
+      const title = event.stopped
+        ? `${event.name} encerrado`
+        : event.crashed
+          ? `${event.name} terminou com erro`
+          : `${event.name} encerrado`;
+      pushToast({
+        tone,
+        title,
+        detail: `${formatDuration(event.durationMs)}${
+          event.exitCode == null ? "" : ` · código ${event.exitCode}`
+        }`,
+        action: event.logPath
+          ? { label: "Abrir log", onClick: () => handleOpenPath(event.logPath) }
+          : undefined,
+      });
+      if (stateRef.current.gamePage?.id === event.gameId) {
+        api
+          .game(event.gameId)
+          .then((game) => {
+            setGamePage(game);
+            setFocusedGame(game);
+          })
+          .catch(() => {});
+        api
+          .sessionStats(event.gameId)
+          .then(setGameStats)
+          .catch(() => {});
+      }
+      window.setTimeout(refreshQuiet, 800);
+    },
+    [handleOpenPath, pushToast, refreshQuiet],
+  );
+
+  useGameEvents(handleRunning, handleExited);
+
+  const handleGamepad = useCallback(
+    (message: GamepadMessage) => {
+      const current = stateRef.current;
+
+      if (message.kind === "connected") {
+        setFamily(normalizeFamily(message.family));
+        return;
+      }
+      if (message.kind === "disconnected" || message.kind === "unavailable") {
+        setFamily("keyboard");
+        return;
+      }
+
+      if (message.kind === "return") {
+        api
+          .runningGame()
+          .then((info) => {
+            if (info) setRunningGame(info);
+            window.setTimeout(() => {
+              focusFirst(".running-banner [data-focusable]");
+            }, 140);
+          })
+          .catch(() => {
+            window.setTimeout(() => {
+              focusFirst(".running-banner [data-focusable]");
+            }, 140);
+          });
+        return;
+      }
+
+      if (current.searchOpen) {
+        if (message.kind === "nav" && message.direction) {
+          const active = document.activeElement as HTMLElement | null;
+          if (!active?.closest(".search-panel")) {
+            focusFirst("[data-search-first]");
+            return;
+          }
+          moveFocus(message.direction);
+          return;
+        }
+        if (message.kind === "button") {
+          if (message.button === "confirm") {
+            const active = document.activeElement as HTMLElement | null;
+            if (!active?.closest(".search-panel")) {
+              focusFirst("[data-search-first]");
+              return;
+            }
+            activateActive();
+            return;
+          }
+          if (message.button === "back" || message.button === "menu") {
+            closeSearch();
+            return;
+          }
+          if (message.button === "context") {
+            document
+              .querySelector<HTMLElement>('[data-search-action="backspace"]')
+              ?.click();
+            return;
+          }
+          if (message.button === "secondary") {
+            document
+              .querySelector<HTMLElement>('[data-search-action="space"]')
+              ?.click();
+            return;
+          }
+        }
+        return;
+      }
+
+      if (current.launching) return;
+
+      if (message.kind === "nav" && message.direction) {
+        if (current.panelGame) {
+          moveFocus(message.direction);
+          return;
+        }
+        if (current.route === "library" && current.zone === "grid") {
+          gridRef.current?.move(message.direction);
+          return;
+        }
+        moveFocus(message.direction);
+        return;
+      }
+
+      if (message.kind !== "button") return;
+
+      switch (message.button) {
+        case "confirm":
+          if (current.panelGame) {
+            activateActive();
+            return;
+          }
+          if (current.route === "library" && current.zone === "grid") {
+            gridRef.current?.confirm();
+            return;
+          }
+          activateActive();
+          return;
+        case "back":
+          if (current.panelGame) {
+            closePanel();
+            return;
+          }
+          if (current.route === "game") {
+            handleBackFromGame();
+            return;
+          }
+          if (current.route !== "home") {
+            go("home");
+          }
+          return;
+        case "context": {
+          if (current.panelGame) {
+            closePanel();
+            return;
+          }
+          if (current.route === "library" && current.zone === "grid") {
+            gridRef.current?.context();
+            return;
+          }
+          const active = document.activeElement as HTMLElement | null;
+          if (active?.closest(".hero, .game-card") && current.focusedGame) {
+            setPanelGame(current.focusedGame);
+          }
+          return;
+        }
+        case "secondary":
+          if (current.route === "library" && !current.panelGame) {
+            setSearchOpen(true);
+          }
+          return;
+        case "menu":
+          go("system");
+          return;
+        case "lb": {
+          const index = routeOrder.indexOf(stateRef.current.route);
+          go(routeOrder[(index - 1 + routeOrder.length) % routeOrder.length]);
+          return;
+        }
+        case "rb": {
+          const index = routeOrder.indexOf(stateRef.current.route);
+          go(routeOrder[(index + 1) % routeOrder.length]);
+          return;
+        }
+        case "lt":
+          if (current.zone === "grid") gridRef.current?.page("up");
+          else scrollPage("up");
+          return;
+        case "rt":
+          if (current.zone === "grid") gridRef.current?.page("down");
+          else scrollPage("down");
+          return;
+        default:
+          return;
+      }
+    },
+    [closePanel, closeSearch, go, handleBackFromGame],
+  );
+
+  const handleStop = useCallback(() => {
+    api.stop().catch((error) => {
+      pushToast({
+        tone: "danger",
+        title: "Não foi possível encerrar o jogo",
+        detail: errorText(error),
+      });
+    });
+  }, [pushToast]);
+
+  const handleKey = useCallback(
+    (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (stateRef.current.searchOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const navMap: Record<string, Dir> = {
+        ArrowLeft: "left",
+        ArrowRight: "right",
+        ArrowUp: "up",
+        ArrowDown: "down",
+      };
+      if (navMap[event.key]) {
+        event.preventDefault();
+        handleGamepad({ kind: "nav", direction: navMap[event.key] });
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        handleGamepad({ kind: "button", button: "confirm" });
+        return;
+      }
+      if (event.key === "Escape" || event.key === "Backspace") {
+        event.preventDefault();
+        handleGamepad({ kind: "button", button: "back" });
+        return;
+      }
+      if (event.key === "Tab") return;
+      if (event.key === "/" && stateRef.current.route === "library") {
+        event.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (event.key.toLowerCase() === "x") {
+        handleGamepad({ kind: "button", button: "context" });
+        return;
+      }
+      if (event.key === "F10") {
+        event.preventDefault();
+        handleGamepad({ kind: "button", button: "menu" });
+        return;
+      }
+      if (event.key.toLowerCase() === "q") {
+        handleGamepad({ kind: "button", button: "lb" });
+        return;
+      }
+      if (event.key.toLowerCase() === "e") {
+        handleGamepad({ kind: "button", button: "rb" });
+        return;
+      }
+      if (event.key === "PageDown") {
+        handleGamepad({ kind: "button", button: "rt" });
+        return;
+      }
+      if (event.key === "PageUp") {
+        handleGamepad({ kind: "button", button: "lt" });
+      }
+    },
+    [handleGamepad],
+  );
+
+  useGamepad(handleGamepad);
+  useKeyboard(handleKey);
+
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest(".cover-grid")) setZone("grid");
+      else if (
+        target.closest(
+          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .state, .error-screen",
+        )
+      ) {
+        setZone("nav");
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
+  useEffect(() => {
+    if (boot !== "ready") return;
+    const timer = window.setTimeout(() => {
+      if (route === "game") {
+        if (!focusFirst(".game-page__play")) {
+          focusFirst(".game-page [data-focusable]");
+        }
+      } else if (route === "library") {
+        setZone("grid");
+        gridRef.current?.focusFirst();
+      } else if (route === "home") {
+        if (!focusFirst(".hero [data-focusable]")) {
+          focusFirst(".state [data-focusable]") || focusFirst();
+        }
+      } else if (!focusFirst(".system [data-focusable]")) {
+        focusFirst();
+      }
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [route, boot]);
+
+  useEffect(() => {
+    if (!panelGame) return;
+    const timer = window.setTimeout(() => {
+      focusFirst(".quick-panel [data-focusable]");
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [panelGame]);
+
+  const heroGame = home?.continuePlaying[0] ?? home?.installed[0] ?? games[0] ?? null;
+  const background = focusedGame ?? heroGame;
+  const backgroundPath = background?.bannerPath ?? background?.coverPath ?? null;
+  const backgroundVersion =
+    background?.bannerVersion ?? background?.coverVersion ?? 0;
+
+  if (boot === "loading") {
+    return <Splash />;
+  }
+
+  if (boot === "error") {
+    return (
+      <ErrorScreen
+        title="Não foi possível ler o Lutris"
+        message="O Deck precisa do banco do Lutris para montar a biblioteca."
+        details={bootError}
+        onRetry={load}
+        onOpenLutris={handleOpenLutris}
+        onSystem={() => {
+          setBoot("ready");
+          setRoute("system");
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="app" data-family={family}>
+      <a
+        className="skip-link"
+        href="#main"
+        tabIndex={searchOpen || panelGame ? -1 : undefined}
+      >
+        Pular para o conteúdo
+      </a>
+      <Backdrop path={backgroundPath} version={backgroundVersion} />
+      <TopBar
+        route={route === "game" ? returnRoute : route}
+        onRoute={go}
+        environment={environment}
+        family={family}
+        demo={isDemo}
+        inert={searchOpen || Boolean(panelGame)}
+      />
+
+      <main
+        className="app__main"
+        id="main"
+        inert={searchOpen || Boolean(panelGame) ? true : undefined}
+      >
+        {route === "home" &&
+          (home ? (
+            <Home
+              data={home}
+              family={family}
+              onPlay={handlePlay}
+              onDetails={(game) => setPanelGame(game)}
+              onFocusGame={setFocusedGame}
+              onOpenLutris={handleOpenLutris}
+              onOpenGame={handleOpenGame}
+            />
+          ) : (
+            <div className="screen">
+              <Splash message="Sem dados da biblioteca" />
+            </div>
+          ))}
+
+        {route === "library" && (
+          <Library
+            games={games}
+            gridRef={gridRef}
+            query={searchQuery}
+            onOpenSearch={() => setSearchOpen(true)}
+            onClearSearch={() => setSearchQuery("")}
+            onOpenGame={handleOpenGame}
+            onDetails={(game) => setPanelGame(game)}
+            onFocusGame={setFocusedGame}
+            onOpenLutris={handleOpenLutris}
+            onResultCount={setSearchResultCount}
+            searchActive={searchOpen}
+          />
+        )}
+
+        {route === "game" && gamePage && (
+          <GamePage
+            game={gamePage}
+            stats={gameStats}
+            onBack={handleBackFromGame}
+            onPlay={handlePlay}
+            onChangeCover={handleChangeCover}
+            onFetchIgdb={handleIgdbCover}
+            onOpenLutris={handleOpenLutris}
+            onOpenPath={handleOpenPath}
+            onConfigure={handleConfigure}
+            onUninstall={handleUninstall}
+          />
+        )}
+
+        {route === "system" && (
+          <System
+            environment={environment}
+            version={version}
+            lastSession={lastSession}
+            family={family}
+            onRefresh={handleRefresh}
+            onCheckVersion={handleCheckVersion}
+            onOpenLutris={handleOpenLutris}
+            onOpenPath={handleOpenPath}
+          />
+        )}
+      </main>
+
+      {runningGame && !launching && (
+        <RunningBanner
+          game={runningGame}
+          onReturn={() => {
+            api.hideDeck().catch((error) => {
+              pushToast({
+                tone: "danger",
+                title: "Não foi possível voltar ao jogo",
+                detail: errorText(error),
+              });
+            });
+          }}
+          onStop={handleStop}
+          inert={Boolean(panelGame) || searchOpen}
+        />
+      )}
+
+      {!searchOpen && (
+        <HintBar
+          family={family}
+          route={route}
+          zone={zone}
+          panelOpen={Boolean(panelGame)}
+          launching={Boolean(launching)}
+        />
+      )}
+
+      {panelGame && (
+        <QuickPanel
+          game={panelGame}
+          onClose={closePanel}
+          onPlay={handlePlay}
+          onOpenLutris={handleOpenLutris}
+          onOpenPath={handleOpenPath}
+        />
+      )}
+
+      {launching && <LaunchOverlay game={launching} />}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
+      {searchOpen && (
+        <SearchOverlay
+          query={searchQuery}
+          resultCount={searchResultCount}
+          onChange={setSearchQuery}
+          onClose={closeSearch}
+        />
+      )}
+    </div>
+  );
+}

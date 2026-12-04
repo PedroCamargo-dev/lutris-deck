@@ -1,0 +1,40 @@
+:root {
+  /* Tinta: preto quente, não cinza neutro. */
+  --ink-950: #07080b;
+  --ink-900: #0b0d12;
+  --ink-850: #10131a;
+  --ink-800: #151922;
+  --ink-700: #1e232e;
+  --ink-600: #2a3140;
+
+  --line: rgba(245, 241, 232, 0.1);
+  --line-strong: rgba(245, 241, 232, 0.18);
+
+  --paper: #f5f1e8;
+  --paper-dim: #c9c3b6;
+  --paper-mute: #8f8a7e;
+
+  /* Brasa: o acento da sala, não um roxo de template. */
+  --ember: #ff7a3d;
+  --ember-soft: #ffb089;
+  --ember-deep: #b8451c;
+
+  --ok: #74e0a4;
+  --warn: #f2c45c;
+  --danger: #ff6464;
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 24px;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-lift:
+    0 18px 40px -18px rgba(0, 0, 0, 0.92),
+    0 2px 0 rgba(255, 255, 255, 0.04) inset;
+
+  --font-display: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, monospace;
+
+  --gutter: clamp(24px, 4vw, 64px);
+}

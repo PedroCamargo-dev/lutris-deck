@@ -1,0 +1,86 @@
+use std::io;
+
+use serde::ser::{Serialize, SerializeStruct, Serializer};
+
+pub type Result<T> = std::result::Result<T, LutrisError>;
+
+/// Erros que a UI precisa distinguir e traduzir em uma ação de recuperação.
+#[derive(Debug, thiserror::Error)]
+pub enum LutrisError {
+    #[error("O Lutris não foi encontrado neste sistema.")]
+    LutrisNotFound,
+
+    #[error("O banco de dados do Lutris não existe em {0}.")]
+    DatabaseMissing(String),
+
+    #[error("Não foi possível abrir o banco do Lutris: {0}")]
+    Database(String),
+
+    #[error("O banco do Lutris está em uso ou bloqueado. Feche o Lutris e tente novamente.")]
+    DatabaseLocked(String),
+
+    #[error("Não foi possível gerar o script de lançamento: {0}")]
+    LaunchScript(String),
+
+    #[error("O jogo {0} não foi encontrado na biblioteca.")]
+    GameNotFound(i64),
+
+    #[error("O jogo \"{0}\" não está instalado. Instale pelo Lutris antes de jogar.")]
+    NotInstalled(String),
+
+    #[error("Já existe um jogo em execução. Feche-o antes de abrir outro.")]
+    AlreadyRunning,
+
+    #[error("O Lutris está aberto. Feche-o para o Deck lançar e voltar sozinho, ou use \"Abrir no Lutris\".")]
+    LutrisRunning,
+
+    #[error("Não foi possível executar o processo: {0}")]
+    Process(String),
+
+    #[error("Falha ao manipular configuração: {0}")]
+    Config(String),
+
+    #[error("Caminho inválido: {0}")]
+    InvalidPath(String),
+
+    #[error("Falha de I/O: {0}")]
+    Io(#[from] io::Error),
+
+    #[error("Falha do SQLite: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+
+    #[error("YAML inválido: {0}")]
+    Yaml(#[from] serde_yaml::Error),
+}
+
+impl LutrisError {
+    /// Código estável para a UI decidir o estado vazio/erro.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::LutrisNotFound => "lutris_not_found",
+            Self::DatabaseMissing(_) => "database_missing",
+            Self::Database(_) => "database_error",
+            Self::DatabaseLocked(_) => "database_locked",
+            Self::LaunchScript(_) => "launch_script_failed",
+            Self::GameNotFound(_) => "game_not_found",
+            Self::NotInstalled(_) => "not_installed",
+            Self::AlreadyRunning => "already_running",
+            Self::LutrisRunning => "lutris_running",
+            Self::Process(_) => "process_error",
+            Self::Config(_) => "config_error",
+            Self::InvalidPath(_) => "invalid_path",
+            Self::Io(_) => "io_error",
+            Self::Sqlite(_) => "sqlite_error",
+            Self::Yaml(_) => "yaml_error",
+        }
+    }
+}
+
+impl Serialize for LutrisError {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut state = serializer.serialize_struct("LutrisError", 2)?;
+        state.serialize_field("code", self.code())?;
+        state.serialize_field("message", &self.to_string())?;
+        state.end()
+    }
+}

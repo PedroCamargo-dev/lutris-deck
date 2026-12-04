@@ -1,0 +1,231 @@
+import {
+  ArrowLeft,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  Image,
+  Play,
+  Settings2,
+  Trash2,
+} from "lucide-react";
+import { Cover } from "./Cover";
+import {
+  formatDuration,
+  formatLastPlayed,
+  formatPlaytime,
+  gameMeta,
+  runnerLabel,
+  serviceLabel,
+} from "../lib/format";
+import type { Game, SessionStats } from "../lib/types";
+import { gradientFor, hasWideBanner, initials } from "../lib/visual";
+
+export function GamePage({
+  game,
+  stats,
+  onBack,
+  onPlay,
+  onChangeCover,
+  onFetchIgdb,
+  onOpenLutris,
+  onOpenPath,
+  onConfigure,
+  onUninstall,
+}: {
+  game: Game;
+  stats: SessionStats | null;
+  onBack: () => void;
+  onPlay: (game: Game) => void;
+  onChangeCover: (game: Game) => void;
+  onFetchIgdb: (game: Game) => void;
+  onOpenLutris: () => void;
+  onOpenPath: (path: string) => void;
+  onConfigure: () => void;
+  onUninstall: () => void;
+}) {
+  const service = serviceLabel(game.service);
+  const wideBanner = hasWideBanner(game);
+  const hasArt = Boolean(game.coverPath || game.bannerPath);
+
+  return (
+    <div className="screen screen--game game-page" data-scroll-root>
+      <section className="game-page__banner">
+        <div
+          className="game-page__banner-art"
+          style={{ background: gradientFor(game.name) }}
+        >
+          {!hasArt && (
+            <span className="game-page__monogram" aria-hidden="true">
+              {initials(game.name)}
+            </span>
+          )}
+          <Cover
+            path={game.bannerPath ?? game.coverPath}
+            version={game.bannerVersion || game.coverVersion}
+            className={`game-page__banner-img${wideBanner ? "" : " game-page__banner-img--ambient"}`}
+            eager
+          />
+        </div>
+        <div className={`game-page__scrim${wideBanner ? "" : " game-page__scrim--ambient"}`} />
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm game-page__back"
+          data-focusable
+          onClick={onBack}
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> Voltar
+        </button>
+
+        <div className="game-page__hero">
+          <div
+            className="game-page__cover"
+            style={{ background: gradientFor(game.name) }}
+          >
+            <span aria-hidden="true">{initials(game.name)}</span>
+            <Cover path={game.coverPath} version={game.coverVersion} />
+          </div>
+
+          <div className="game-page__info">
+            <h1>{game.name}</h1>
+            <p className="game-page__meta">{gameMeta(game).join(" · ")}</p>
+            <div className="game-page__chips">
+              <span className={`chip ${game.installed ? "chip--state" : ""}`}>
+                {game.installed ? "Instalado" : "Não instalado"}
+              </span>
+              {game.favorite && <span className="chip">Favorito</span>}
+              {service && <span className="chip">{service}</span>}
+            </div>
+            <div className="game-page__actions">
+              <button
+                type="button"
+                className="btn btn--primary game-page__play"
+                data-focusable
+                onClick={() => onPlay(game)}
+                disabled={!game.installed}
+              >
+                <Play size={18} fill="currentColor" aria-hidden="true" />
+                {game.installed ? "Jogar" : "Não instalado"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
+                onClick={() => onChangeCover(game)}
+              >
+                <Image size={17} aria-hidden="true" /> Trocar capa
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
+                onClick={() => onFetchIgdb(game)}
+              >
+                <Download size={17} aria-hidden="true" /> Baixar capa do IGDB
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
+                onClick={onOpenLutris}
+              >
+                <ExternalLink size={17} aria-hidden="true" /> Abrir no Lutris
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="game-page__body">
+        <section className="game-page__section">
+          <h2>Tempo jogado</h2>
+          <dl className="game-page__stats">
+            <div>
+              <dt>No Lutris</dt>
+              <dd>{formatPlaytime(game.playtimeSeconds)}</dd>
+            </div>
+            <div>
+              <dt>No Deck</dt>
+              <dd>
+                {stats && stats.totalMs > 0
+                  ? formatDuration(stats.totalMs)
+                  : "Nenhuma sessão"}
+                {stats && stats.count > 0
+                  ? ` · ${stats.count} ${stats.count === 1 ? "sessão" : "sessões"}`
+                  : ""}
+              </dd>
+            </div>
+            <div>
+              <dt>Última sessão</dt>
+              <dd>{formatLastPlayed(stats?.last?.endedAt ?? game.lastPlayed)}</dd>
+            </div>
+            <div>
+              <dt>Runner</dt>
+              <dd>{runnerLabel(game)}</dd>
+            </div>
+            <div>
+              <dt>Plataforma</dt>
+              <dd>{game.platform ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Ano</dt>
+              <dd>{game.year ?? "—"}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="game-page__section">
+          <h2>Ações</h2>
+          <div className="game-page__actions game-page__actions--stack">
+            <button
+              type="button"
+              className="btn btn--ghost"
+              data-focusable
+              disabled={!game.directory}
+              onClick={() => game.directory && onOpenPath(game.directory)}
+            >
+              <FolderOpen size={17} aria-hidden="true" /> Abrir pasta
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              data-focusable
+              onClick={onConfigure}
+            >
+              <Settings2 size={17} aria-hidden="true" /> Configurar
+            </button>
+            {game.coverPath && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
+                onClick={() => onOpenPath(game.coverPath as string)}
+              >
+                <Image size={17} aria-hidden="true" /> Abrir arquivo da capa
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn--danger"
+              data-focusable
+              onClick={onUninstall}
+            >
+              <Trash2 size={17} aria-hidden="true" /> Desinstalar no Lutris
+            </button>
+            <button
+              type="button"
+              className="btn btn--quiet"
+              data-focusable
+              onClick={onBack}
+            >
+              <ArrowLeft size={17} aria-hidden="true" /> Voltar
+            </button>
+          </div>
+          <p className="game-page__note">
+            Ajustes por jogo e de runner chegam no Marco 3. O Deck não apaga
+            arquivos de jogo; “Desinstalar” abre o Lutris para você decidir.
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
