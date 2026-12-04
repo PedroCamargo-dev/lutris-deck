@@ -151,6 +151,34 @@ impl LutrisPaths {
         path.exists().then_some(path)
     }
 
+    /// Raiz efetiva de configuração: `<CONFIG_DIR>` se definido, senão `<DATA_DIR>`.
+    ///
+    /// É o destino de escrita dos YAMLs; não depende de nada existir no disco.
+    pub fn config_root(&self) -> PathBuf {
+        self.config_dir
+            .clone()
+            .unwrap_or_else(|| self.data_dir.clone())
+    }
+
+    /// Destino de escrita do `system.yml`, mesmo que o arquivo ainda não exista.
+    pub fn system_yml_target(&self) -> PathBuf {
+        self.system_yml
+            .clone()
+            .unwrap_or_else(|| self.config_root().join("system.yml"))
+    }
+
+    /// Destino de escrita da config de um runner, **sem** exigir que o arquivo
+    /// exista (é o caminho que a UI vai criar/editar).
+    ///
+    /// Devolve `None` para slug inválido, para nunca escrever fora de `runners/`.
+    pub fn runner_config_target(&self, runner: &str) -> Option<PathBuf> {
+        is_valid_runner_slug(runner).then(|| {
+            self.config_root()
+                .join("runners")
+                .join(format!("{runner}.yml"))
+        })
+    }
+
     /// Confere se o Lutris está aberto sem depender de `pgrep` (que pode não existir).
     ///
     /// A varredura ignora o próprio Deck, seus webviews e shells de ferramentas;
@@ -187,6 +215,17 @@ impl LutrisPaths {
         }
         false
     }
+}
+
+/// Slug de runner aceitável como nome de arquivo: `^[a-z0-9_-]+$`.
+///
+/// Restringir a isso evita path traversal (`../wine`) e nomes que o Lutris não
+/// usa; o hífen é permitido porque alguns runners são `dosbox-staging`.
+pub fn is_valid_runner_slug(runner: &str) -> bool {
+    !runner.is_empty()
+        && runner
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
 /// Caminho absoluto só se o arquivo existir (para a UI não receber links quebrados).
