@@ -1,7 +1,18 @@
 import { Glyph } from "./Glyph";
-import type { GlyphButton, GlyphFamily, Route } from "../lib/types";
+import type {
+  ControllerMap,
+  GlyphButton,
+  GlyphFamily,
+  PhysicalButton,
+  Route,
+} from "../lib/types";
 
 type Hint = [GlyphButton, string];
+
+const physicalFor = (
+  controller: ControllerMap | null | undefined,
+  action: GlyphButton,
+): PhysicalButton | undefined => controller?.[action];
 
 export function HintBar({
   family,
@@ -9,12 +20,14 @@ export function HintBar({
   zone,
   panelOpen,
   launching,
+  controller,
 }: {
   family: GlyphFamily;
   route: Route;
   zone: "nav" | "grid";
   panelOpen: boolean;
   launching: boolean;
+  controller?: ControllerMap | null;
 }) {
   if (launching) {
     return (
@@ -39,6 +52,15 @@ export function HintBar({
       ["confirm", "Abrir"],
       ["back", "Voltar"],
       ["menu", "Sistema"],
+    ];
+  } else if (route === "settings") {
+    hints = [
+      ["confirm", "Editar"],
+      ["back", "Voltar"],
+      ["context", "Remover"],
+      ["secondary", "Histórico"],
+      ["lb", "Seção"],
+      ["rb", "Seção"],
     ];
   } else if (route === "system") {
     hints = [
@@ -71,14 +93,19 @@ export function HintBar({
         </span>
         {hints.map(([button, label]) => (
           <span className="hint" key={`${button}-${label}`}>
-            <Glyph button={button} family={family} size="sm" />
+            <Glyph
+              button={button}
+              family={family}
+              size="sm"
+              physical={physicalFor(controller, button)}
+            />
             <span className="hint__label">{label}</span>
           </span>
         ))}
       </div>
       <div className="hintbar__end">
         <span className="hintbar__family">{family === "keyboard" ? "Teclado e mouse" : "Controle"}</span>
-        <span className="hintbar__version">Lutris Deck · Marco 2</span>
+        <span className="hintbar__version">Lutris Deck · Marco 3</span>
       </div>
     </footer>
   );

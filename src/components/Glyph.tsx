@@ -1,4 +1,4 @@
-import type { GlyphButton, GlyphFamily } from "../lib/types";
+import type { GlyphButton, GlyphFamily, PhysicalButton } from "../lib/types";
 
 const letters: Partial<Record<GlyphButton, string>> = {
   confirm: "A",
@@ -28,40 +28,57 @@ const shoulders: Record<GlyphFamily, Partial<Record<GlyphButton, string>>> = {
   keyboard: { lb: "Q", rb: "E", lt: "1", rt: "3", menu: "F10", view: "Tab" },
 };
 
+const physicalAction: Record<PhysicalButton, GlyphButton> = {
+  south: "confirm",
+  east: "back",
+  north: "context",
+  west: "secondary",
+  start: "menu",
+  select: "view",
+  lb: "lb",
+  rb: "rb",
+  lt: "lt",
+  rt: "rt",
+};
+
 export function Glyph({
   button,
   family,
   size = "md",
+  physical,
 }: {
   button: GlyphButton;
   family: GlyphFamily;
   size?: "sm" | "md";
+  physical?: PhysicalButton;
 }) {
   const base = `glyph glyph--${size}`;
+  const effective =
+    family === "keyboard" ? button : physical ? physicalAction[physical] : button;
 
-  if (button === "lb" || button === "rb" || button === "lt" || button === "rt" || button === "menu" || button === "view") {
-    return <span className={`${base} glyph--wide`}>{shoulders[family][button] ?? button.toUpperCase()}</span>;
+  if (effective === "lb" || effective === "rb" || effective === "lt" || effective === "rt" || effective === "menu" || effective === "view") {
+    return <span className={`${base} glyph--wide`}>{shoulders[family][effective] ?? effective.toUpperCase()}</span>;
   }
 
   if (family === "keyboard") {
-    return <kbd className={`${base} glyph--key`}>{keyboard[button]}</kbd>;
+    return <kbd className={`${base} glyph--key`}>{keyboard[effective]}</kbd>;
   }
 
   if (family === "playstation") {
     return (
       <span className={`${base} glyph--ps`} aria-hidden="true">
-        <PlayStationShape button={button} />
+        <PlayStationShape button={effective} />
       </span>
     );
   }
 
-  const letter = letters[button] ?? "?";
+  const letter = letters[effective] ?? "?";
   const tone =
-    button === "confirm"
+    effective === "confirm"
       ? "a"
-      : button === "back"
+      : effective === "back"
         ? "b"
-        : button === "context"
+        : effective === "context"
           ? "x"
           : "y";
 

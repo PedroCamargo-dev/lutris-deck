@@ -1,11 +1,12 @@
-import { Gamepad2, House, Keyboard, LayoutGrid, Settings2 } from "lucide-react";
+import { Gamepad2, House, Info, Keyboard, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import type { EnvironmentInfo, GlyphFamily, Route } from "../lib/types";
 
-const tabs: Array<{ route: Route; label: string; icon: typeof House }> = [
+const tabs = [
   { route: "home", label: "Início", icon: House },
   { route: "library", label: "Biblioteca", icon: LayoutGrid },
-  { route: "system", label: "Sistema", icon: Settings2 },
-];
+  { route: "settings", label: "Ajustes", icon: SlidersHorizontal },
+  { route: "system", label: "Sistema", icon: Info },
+] satisfies Array<{ route: Route; label: string; icon: typeof House }>;
 
 const familyLabel: Record<GlyphFamily, string> = {
   xbox: "Xbox",

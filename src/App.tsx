@@ -4,6 +4,7 @@ import { formatDuration } from "./lib/format";
 import { activateActive, focusFirst, moveFocus, scrollPage } from "./lib/focus";
 import { useGameEvents, useGamepad, useKeyboard } from "./lib/gamepad";
 import type {
+  DeckSettings,
   Dir,
   EnvironmentInfo,
   Game,
@@ -28,12 +29,14 @@ import { SearchOverlay } from "./components/SearchOverlay";
 import { ErrorScreen, Splash } from "./components/States";
 import { TopBar } from "./components/TopBar";
 import { Library } from "./screens/Library";
+import { SettingsScreen } from "./screens/Settings";
+import type { PhysicalPress, SettingsHandle } from "./screens/Settings";
 import { System } from "./screens/System";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/app.css";
 
-const routeOrder: Route[] = ["home", "library", "system"];
+const routeOrder: Route[] = ["home", "library", "settings", "system"];
 
 function normalizeFamily(value: string | null | undefined): GlyphFamily {
   if (value === "xbox" || value === "playstation" || value === "switch" || value === "keyboard") {
@@ -78,9 +81,14 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResultCount, setSearchResultCount] = useState(0);
+  const [settingsGame, setSettingsGame] = useState<Game | null>(null);
+  const [deckSettings, setDeckSettings] = useState<DeckSettings | null>(null);
+  const [physicalPress, setPhysicalPress] = useState<PhysicalPress | null>(null);
 
   const gridRef = useRef<GridHandle | null>(null);
+  const settingsRef = useRef<SettingsHandle | null>(null);
   const toastSeq = useRef(0);
+  const physicalSeq = useRef(0);
   const stateRef = useRef({
     route,
     zone,
@@ -91,6 +99,7 @@ export default function App() {
     gamePage,
     returnRoute,
     searchOpen,
+    settingsGame,
   });
   stateRef.current = {
     route,
@@ -102,6 +111,7 @@ export default function App() {
     gamePage,
     returnRoute,
     searchOpen,
+    settingsGame,
   };
 
   const pushToast = useCallback((toast: Omit<ToastMessage, "id">) => {
@@ -133,6 +143,7 @@ export default function App() {
       setBoot("ready");
       const last = await api.lastSession().catch(() => null);
       setLastSession(last);
+      void api.deckSettings().then(setDeckSettings).catch(() => setDeckSettings(null));
     } catch (error) {
       setBootError(errorText(error));
       setBoot("error");
@@ -148,7 +159,28 @@ export default function App() {
     setZone("nav");
     setSearchOpen(false);
     if (next !== "game") setGamePage(null);
+    if (next !== "settings") setSettingsGame(null);
     setRoute(next);
+  }, []);
+
+  const openSettings = useCallback(() => {
+    setSettingsGame(null);
+    setPanelGame(null);
+    setSearchOpen(false);
+    setZone("nav");
+    setRoute("settings");
+    void api.environment().then(setEnvironment).catch(() => {});
+  }, []);
+
+  const handleBackFromSettings = useCallback(() => {
+    if (stateRef.current.settingsGame) {
+      setRoute("game");
+      window.setTimeout(() => {
+        focusFirst(".game-page [data-game-configure]") || focusFirst(".game-page [data-focusable]");
+      }, 90);
+      return;
+    }
+    setRoute("home");
   }, []);
 
   const closePanel = useCallback(() => {
@@ -508,6 +540,10 @@ export default function App() {
         return;
       }
 
+      if (message.kind === "button" && message.physical) {
+        setPhysicalPress({ button: message.physical, seq: ++physicalSeq.current });
+      }
+
       if (message.kind === "return") {
         api
           .runningGame()
@@ -566,6 +602,36 @@ export default function App() {
       }
 
       if (current.launching) return;
+
+      if (current.route === "settings") {
+        if (message.kind === "nav" && message.direction) {
+          moveFocus(message.direction);
+          return;
+        }
+        if (message.kind !== "button") return;
+        switch (message.button) {
+          case "confirm":
+            activateActive();
+            return;
+          case "back":
+            settingsRef.current?.requestClose();
+            return;
+          case "lb":
+            settingsRef.current?.switchTab(-1);
+            return;
+          case "rb":
+            settingsRef.current?.switchTab(1);
+            return;
+          case "lt":
+            scrollPage("up");
+            return;
+          case "rt":
+            scrollPage("down");
+            return;
+          default:
+            return;
+        }
+      }
 
       if (message.kind === "nav" && message.direction) {
         if (current.panelGame) {
@@ -744,7 +810,7 @@ export default function App() {
       if (target.closest(".cover-grid")) setZone("grid");
       else if (
         target.closest(
-          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .state, .error-screen",
+          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .settings, .state, .error-screen",
         )
       ) {
         setZone("nav");
@@ -767,6 +833,10 @@ export default function App() {
       } else if (route === "home") {
         if (!focusFirst(".hero [data-focusable]")) {
           focusFirst(".state [data-focusable]") || focusFirst();
+        }
+      } else if (route === "settings") {
+        if (!focusFirst(".settings-tab[aria-selected='true']")) {
+          focusFirst(".settings [data-focusable]") || focusFirst();
         }
       } else if (!focusFirst(".system [data-focusable]")) {
         focusFirst();
@@ -821,7 +891,14 @@ export default function App() {
       <Backdrop path={backgroundPath} version={backgroundVersion} />
       <TopBar
         route={route === "game" ? returnRoute : route}
-        onRoute={go}
+        onRoute={(next) => {
+          if (next === "settings") {
+            if (stateRef.current.route === "settings") return;
+            openSettings();
+            return;
+          }
+          go(next);
+        }}
         environment={environment}
         family={family}
         demo={isDemo}
@@ -881,6 +958,19 @@ export default function App() {
           />
         )}
 
+        {route === "settings" && (
+          <SettingsScreen
+            ref={settingsRef}
+            game={settingsGame}
+            onBack={handleBackFromSettings}
+            onOpenLutris={handleOpenLutris}
+            onToast={pushToast}
+            onDeckSettingsChange={setDeckSettings}
+            physicalPress={physicalPress}
+            lutrisRunning={environment?.lutrisRunning ?? false}
+          />
+        )}
+
         {route === "system" && (
           <System
             environment={environment}
@@ -919,6 +1009,7 @@ export default function App() {
           zone={zone}
           panelOpen={Boolean(panelGame)}
           launching={Boolean(launching)}
+          controller={deckSettings?.controller ?? null}
         />
       )}
 

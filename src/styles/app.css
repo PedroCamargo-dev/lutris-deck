@@ -1638,6 +1638,144 @@
 }
 
 /* ─────────────────────────────────────────────────────────────
+   Ajustes (Marco 3)
+   ───────────────────────────────────────────────────────────── */
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: 0 var(--gutter);
+}
+
+.settings__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 10px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings__back {
+  flex: none;
+}
+
+.settings__titles {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.settings__titles h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 2.4vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.settings__titles p {
+  margin: 6px 0 0;
+  color: var(--paper-mute);
+  font-size: 13px;
+}
+
+.settings__path {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 3px 8px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ink-850);
+  color: var(--paper-dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.settings__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 0 56px;
+}
+
+.settings__placeholder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 22px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--paper-mute);
+  font-size: 13px;
+}
+
+.settings-tabs-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--ink-850);
+}
+
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--paper-mute);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    background 180ms var(--ease),
+    color 180ms var(--ease);
+}
+
+.settings-tab:hover {
+  background: rgba(245, 241, 232, 0.06);
+  color: var(--paper);
+}
+
+.settings-tab[aria-selected="true"] {
+  background: var(--ember);
+  color: #180a05;
+}
+
+.settings-tab:focus {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────
    Tela do jogo (Marco 2)
    ───────────────────────────────────────────────────────────── */
 
