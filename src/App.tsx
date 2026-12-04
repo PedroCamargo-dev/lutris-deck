@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isDemo } from "./lib/api";
+import { errorText } from "./lib/errors";
 import { formatDuration } from "./lib/format";
 import { activateActive, focusFirst, moveFocus, scrollPage } from "./lib/focus";
 import { useGameEvents, useGamepad, useKeyboard } from "./lib/gamepad";
@@ -43,20 +44,6 @@ function normalizeFamily(value: string | null | undefined): GlyphFamily {
     return value;
   }
   return value ? "generic" : "keyboard";
-}
-
-function errorText(error: unknown): string {
-  if (typeof error === "string") return error;
-  if (error && typeof error === "object") {
-    const candidate = error as { message?: unknown; code?: unknown };
-    if (typeof candidate.message === "string") return candidate.message;
-    try {
-      return JSON.stringify(error);
-    } catch {
-      return String(error);
-    }
-  }
-  return String(error);
 }
 
 export default function App() {

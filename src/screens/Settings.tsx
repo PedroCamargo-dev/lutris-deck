@@ -1,8 +1,25 @@
-import { forwardRef, useCallback, useImperativeHandle, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { SlidersHorizontal } from "lucide-react";
+import { ConfigPane } from "../components/settings/ConfigPane";
+import type { ConfigPaneHandle } from "../components/settings/ConfigPane";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
 import { SettingsTabs } from "../components/settings/SettingsTabs";
-import type { DeckSettings, Game, PhysicalButton, ToastMessage } from "../lib/types";
+import { api } from "../lib/api";
+import type {
+  ConfigView,
+  DeckSettings,
+  Game,
+  PhysicalButton,
+  SchemaResponse,
+  ToastMessage,
+} from "../lib/types";
 
 export type SettingsTab = "system" | "runner" | "deck" | "game";
 
@@ -28,8 +45,39 @@ export const SettingsScreen = forwardRef<
     physicalPress: PhysicalPress | null;
     lutrisRunning: boolean;
   }
->(function SettingsScreen({ game, onBack, onOpenLutris }, ref) {
+>(function SettingsScreen({ game, onBack, onOpenLutris, onToast, lutrisRunning }, ref) {
   const [tab, setTab] = useState<SettingsTab>("system");
+  const [schema, setSchema] = useState<SchemaResponse | null>(null);
+  const [schemaError, setSchemaError] = useState(false);
+  const [selectedRunner, setSelectedRunner] = useState("wine");
+  const [visitedRunners, setVisitedRunners] = useState<string[]>([]);
+  const [activeView, setActiveView] = useState<ConfigView | null>(null);
+
+  const paneRefs = useRef(new Map<string, ConfigPaneHandle>());
+  const viewsRef = useRef(new Map<string, ConfigView>());
+
+  useEffect(() => {
+    setSchemaError(false);
+    api
+      .configSchema()
+      .then(setSchema)
+      .catch(() => {
+        setSchema(null);
+        setSchemaError(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!schema) return;
+    const slugs = schema.runners.map((runner) => runner.slug);
+    if (slugs.length === 0) return;
+    const initial = slugs.includes(selectedRunner) ? selectedRunner : slugs[0];
+    setSelectedRunner(initial);
+    setVisitedRunners((list) => (list.length > 0 ? list : [initial]));
+    // Só a chegada do schema define o runner inicial.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schema]);
+
   const tabs: Array<{ id: SettingsTab; label: string }> = game
     ? [
         { id: "game", label: "Jogo" },
@@ -41,6 +89,33 @@ export const SettingsScreen = forwardRef<
         { id: "runner", label: "Runners" },
         { id: "deck", label: "Deck" },
       ];
+
+  const activeKey = game
+    ? tab === "system"
+      ? "system"
+      : `game:${game.id}`
+    : tab === "system"
+      ? "system"
+      : tab === "runner"
+        ? `runner:${selectedRunner}`
+        : "deck";
+
+  const activeKeyRef = useRef(activeKey);
+  activeKeyRef.current = activeKey;
+
+  useEffect(() => {
+    setActiveView(viewsRef.current.get(activeKey) ?? null);
+  }, [activeKey]);
+
+  const handleView = useCallback((key: string, view: ConfigView) => {
+    viewsRef.current.set(key, view);
+    if (key === activeKeyRef.current) setActiveView(view);
+  }, []);
+
+  const chooseRunner = useCallback((slug: string) => {
+    setSelectedRunner(slug);
+    setVisitedRunners((list) => (list.includes(slug) ? list : [...list, slug]));
+  }, []);
 
   const switchTab = useCallback(
     (delta: number) => {
@@ -67,24 +142,131 @@ export const SettingsScreen = forwardRef<
     [onBack, switchTab],
   );
 
+  const subtitle = game
+    ? "As mudanças vão apenas para o arquivo deste jogo."
+    : tab === "system"
+      ? "Opções globais do Lutris, herdadas por todos os jogos."
+      : tab === "runner"
+        ? "Configuração do runner selecionado."
+        : tab === "deck"
+          ? "Comportamento do Deck e dos controles."
+          : "Sistema, runners e comportamento do Deck.";
+
+  const runnerTrail =
+    !game && tab === "runner" && schema ? (
+      <div className="settings__trail chips" role="group" aria-label="Runners">
+        {schema.runners.map((runner) => (
+          <button
+            key={runner.slug}
+            type="button"
+            className={`chip chip--button settings__runner-chip ${
+              runner.slug === selectedRunner ? "chip--active" : ""
+            }`}
+            aria-pressed={runner.slug === selectedRunner}
+            data-focusable
+            onClick={() => chooseRunner(runner.slug)}
+          >
+            {runner.label}
+          </button>
+        ))}
+      </div>
+    ) : undefined;
+
   return (
     <section className="settings" aria-label="Ajustes">
       <SettingsHeader
         title={game ? `${game.name} · Configuração` : "Ajustes"}
-        subtitle={
-          game
-            ? "As mudanças vão apenas para o arquivo deste jogo."
-            : "Sistema, runners e comportamento do Deck."
-        }
+        subtitle={subtitle}
+        path={activeView?.targetPath}
         onBack={onBack}
         onOpenLutris={onOpenLutris}
+        onReload={
+          activeKey === "deck"
+            ? undefined
+            : () => paneRefs.current.get(activeKey)?.reload()
+        }
       />
-      <SettingsTabs tabs={tabs} active={tab} onChange={setTab} />
-      <div className="settings__body">
-        <p className="settings__placeholder">
-          <SlidersHorizontal size={18} aria-hidden="true" />
-          As opções deste arquivo aparecem aqui.
-        </p>
+      <SettingsTabs tabs={tabs} active={tab} onChange={setTab} trail={runnerTrail} />
+      <div className="settings__body" data-scroll-root>
+        {!schema && !schemaError && (
+          <p className="settings__status">Carregando catálogo…</p>
+        )}
+        {schemaError && (
+          <div className="notice notice--warning" role="status">
+            Catálogo indisponível; use o YAML bruto.
+          </div>
+        )}
+
+        <div hidden={tab !== "system"}>
+          <ConfigPane
+            ref={(handle) => {
+              if (handle) paneRefs.current.set("system", handle);
+              else paneRefs.current.delete("system");
+            }}
+            scope={{ kind: "system" }}
+            sections={["system"]}
+            title="Sistema"
+            lutrisRunning={lutrisRunning}
+            onToast={onToast}
+            onView={(view) => handleView("system", view)}
+          />
+        </div>
+
+        {game && (
+          <div hidden={tab !== "game" && tab !== "runner"}>
+            <ConfigPane
+              ref={(handle) => {
+                if (handle) paneRefs.current.set(`game:${game.id}`, handle);
+                else paneRefs.current.delete(`game:${game.id}`);
+              }}
+              scope={{ kind: "game", gameId: game.id }}
+              sections={["game"]}
+              title={game.name}
+              lutrisRunning={lutrisRunning}
+              onToast={onToast}
+              onView={(view) => handleView(`game:${game.id}`, view)}
+            />
+          </div>
+        )}
+
+        {!game && tab === "runner" && !schema && (
+          <p className="settings__placeholder">
+            {schemaError
+              ? "Runners indisponíveis; edite pelo YAML bruto."
+              : "Carregando catálogo…"}
+          </p>
+        )}
+
+        {!game &&
+          schema &&
+          visitedRunners.map((slug) => {
+            const runner = schema.runners.find((item) => item.slug === slug);
+            const label = runner?.label ?? slug;
+            const key = `runner:${slug}`;
+            return (
+              <div key={key} hidden={tab !== "runner" || selectedRunner !== slug}>
+                <ConfigPane
+                  ref={(handle) => {
+                    if (handle) paneRefs.current.set(key, handle);
+                    else paneRefs.current.delete(key);
+                  }}
+                  scope={{ kind: "runner", runner: slug }}
+                  sections={[slug, "system"]}
+                  title={label}
+                  lutrisRunning={lutrisRunning}
+                  onToast={onToast}
+                  onView={(view) => handleView(key, view)}
+                />
+              </div>
+            );
+          })}
+
+        {!game && tab === "deck" && (
+          <p className="settings__placeholder">
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            As opções do Deck aparecem aqui.
+          </p>
+        )}
       </div>
     </section>
   );
