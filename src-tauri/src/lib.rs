@@ -597,13 +597,36 @@ fn write_guard(paths: &LutrisPaths) -> Result<()> {
 }
 
 /// Junta a entrada do journal à view recalculada depois da escrita.
+///
+/// A escrita (`apply_changes`/`save_raw`/`undo_last`) já gravou arquivo e
+/// journal antes daqui. Se a remontagem da view falhar, não podemos devolver
+/// `Err`: a UI trataria a gravação como falha mesmo com o arquivo salvo. Nesse
+/// caso devolvemos uma view degradada com o hash real da entrada para o usuário
+/// apenas recarregar.
 fn config_result(
     app: &AppHandle,
     paths: &LutrisPaths,
     scope: &ConfigScope,
     entry: JournalEntry,
 ) -> Result<ConfigApplyResult> {
-    let view = build_config_view(app, paths, scope)?;
+    let view = match build_config_view(app, paths, scope) {
+        Ok(view) => view,
+        Err(error) => ConfigView {
+            scope: scope.clone(),
+            target_path: entry.target_path.clone(),
+            runner: match scope {
+                ConfigScope::Runner { runner } => Some(runner.clone()),
+                ConfigScope::System | ConfigScope::Game { .. } => None,
+            },
+            exists: true,
+            hash: entry.result_hash.clone(),
+            degraded: true,
+            note: Some(format!(
+                "A alteração foi gravada, mas a tela não pôde ser recalculada ({error}). Recarregue para ver os valores atualizados."
+            )),
+            groups: Vec::new(),
+        },
+    };
     Ok(ConfigApplyResult { entry, view })
 }
 

@@ -166,9 +166,7 @@ pub fn save_to(path: &Path, settings: &DeckSettings) -> Result<DeckSettings> {
     }
 
     if path.is_file() {
-        let backup = backup_path(path);
-        fs::copy(path, &backup)?;
-        fs::set_permissions(&backup, fs::Permissions::from_mode(FILE_MODE))?;
+        backup_existing(path)?;
     }
 
     let temp = temp_path(path);
@@ -191,6 +189,40 @@ pub fn save_to(path: &Path, settings: &DeckSettings) -> Result<DeckSettings> {
     }
 
     Ok(settings.clone())
+}
+
+/// Copia o arquivo anterior para `.bak` de forma durável e `0600`.
+///
+/// O backup precisa existir e estar sincronizado **antes** do rename que
+/// substitui `settings.json`; `fs::copy` sozinho não garante nem o modo nem a
+/// durabilidade do conteúdo. O chmod acontece antes da cópia e o diretório é
+/// sincronizado no final.
+fn backup_existing(path: &Path) -> Result<()> {
+    let backup = backup_path(path);
+    let mut source = File::open(path)?;
+    let mut dest = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(FILE_MODE)
+        .open(&backup)?;
+    // O `mode` só vale na criação; reaplica para um `.bak` antigo mais aberto.
+    dest.set_permissions(fs::Permissions::from_mode(FILE_MODE))?;
+
+    if let Err(error) = std::io::copy(&mut source, &mut dest) {
+        drop(dest);
+        let _ = fs::remove_file(&backup);
+        return Err(error.into());
+    }
+
+    dest.sync_all()?;
+    if let Some(parent) = backup
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        File::open(parent)?.sync_all()?;
+    }
+    Ok(())
 }
 
 fn write_temp(temp: &Path, settings: &DeckSettings) -> Result<()> {
@@ -324,5 +356,27 @@ mod tests {
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
+    }
+
+    #[test]
+    fn backup_is_0600_and_keeps_previous_content() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let first = default_settings();
+        save_to(&path, &first).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let mut second = first.clone();
+        second.behavior.reduce_motion = true;
+        save_to(&path, &second).unwrap();
+
+        let backup = dir.path().join("settings.json.bak");
+        assert_eq!(std::fs::read(&backup).unwrap(), before);
+        assert_eq!(
+            std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(load_from(&path), second);
     }
 }
