@@ -13,6 +13,10 @@ use lutris_core::settings::{
 use serde_json::{Value, json};
 use serde_yaml::Mapping;
 
+fn running_as_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
 fn paths_at(root: &Path) -> LutrisPaths {
     LutrisPaths {
         data_dir: root.to_path_buf(),
@@ -354,6 +358,9 @@ fn new_file_is_created_0600() {
 
 #[test]
 fn write_to_readonly_directory_fails_and_preserves_original() {
+    if running_as_root() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("system.yml");
     std::fs::write(&target, "system:\n  gamemode: true\n").unwrap();
@@ -785,6 +792,9 @@ fn empty_or_comment_only_file_is_created() {
 
 #[test]
 fn readonly_directory_aborts_without_journal_and_preserves_original() {
+    if running_as_root() {
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -1219,6 +1229,9 @@ fn journal_failure_removes_created_raw_file() {
 
 #[test]
 fn journal_failure_rolls_back_undo() {
+    if running_as_root() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::create_dir_all(root.join("games")).unwrap();
@@ -1252,6 +1265,9 @@ fn journal_failure_rolls_back_undo() {
 
 #[test]
 fn journal_failure_restores_file_removed_by_undo() {
+    if running_as_root() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::create_dir_all(root.join("games")).unwrap();
