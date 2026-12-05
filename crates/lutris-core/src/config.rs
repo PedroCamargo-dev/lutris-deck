@@ -89,7 +89,9 @@ pub fn atomic_write_with_backup(
     if !content.is_empty() {
         let parsed: Value = serde_yaml::from_slice(content)
             .map_err(|e| LutrisError::Config(format!("YAML inválido, nada foi escrito: {e}")))?;
-        if !parsed.is_mapping() {
+        // Um YAML só com comentários parseia como `Null`; é o mesmo estado
+        // vazio que o escritor de configuração aceita.
+        if !parsed.is_mapping() && !parsed.is_null() {
             return Err(LutrisError::Config(
                 "o YAML precisa ter um mapa na raiz; nada foi escrito".into(),
             ));

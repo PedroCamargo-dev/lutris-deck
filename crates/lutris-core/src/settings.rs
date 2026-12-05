@@ -259,7 +259,7 @@ pub fn resolve_target(paths: &LutrisPaths, scope: &ConfigScope) -> Result<Config
                     game.name
                 ))
             })?;
-            let path = ensure_inside_any(&game_roots(paths), Path::new(config_path))?;
+            let path = game_config_path(paths, config_path)?;
             let runner = game.runner.clone();
             // A config do runner é só uma camada de leitura: se ela não estiver
             // sob `config_root`, o alvo continua válido sem a camada.
@@ -321,6 +321,33 @@ fn push_unique(roots: &mut Vec<PathBuf>, root: PathBuf) {
     }
 }
 
+/// Valida o `configpath` de um jogo, que é dado não confiável vindo do `pga.db`.
+///
+/// Além das raízes `games/`, o arquivo precisa ser YAML: um `configpath` que
+/// canonicamente cai no `pga.db` (por exemplo, com `games/` apontando para
+/// `DATA_DIR`) não pode virar alvo de escrita, mesmo estando "dentro" de uma
+/// raiz. Os YAMLs do Lutris usam `.yml`/`.yaml`.
+fn game_config_path(paths: &LutrisPaths, config_path: &str) -> Result<PathBuf> {
+    let path = ensure_inside_any(&game_roots(paths), Path::new(config_path))?;
+
+    let is_yaml = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("yml") || extension.eq_ignore_ascii_case("yaml")
+        });
+    if !is_yaml {
+        return Err(outside_roots(&path));
+    }
+
+    let db = std::fs::canonicalize(&paths.db_path).unwrap_or_else(|_| paths.db_path.clone());
+    if path == db || path == paths.db_path {
+        return Err(outside_roots(&path));
+    }
+
+    Ok(path)
+}
+
 /// Destino do `system.yml`, validado contra as raízes permitidas.
 fn system_target(paths: &LutrisPaths) -> Result<PathBuf> {
     let path = paths.system_yml_target();
@@ -357,9 +384,12 @@ fn ensure_inside(root: &Path, path: &Path) -> Result<PathBuf> {
 ///
 /// Para alvos existentes o link simbólico é recusado **antes** de resolver o
 /// caminho, e a comparação usa os dois lados canônicos. Para alvos ainda
-/// inexistentes (YAML que a UI vai criar) a comparação é lexical e `..` é
-/// rejeitado. Qualquer outro erro vira `InvalidPath`: o chamador nunca recebe
-/// um caminho que não pôde ser verificado.
+/// inexistentes (YAML que a UI vai criar) o ancestral existente mais próximo é
+/// canonicalizado e os componentes restantes são acrescentados, de modo que o
+/// caminho devolvido já seja o mesmo que `resolve_target` verá depois da
+/// criação (journal e undo comparam caminhos canônicos). `..` é rejeitado.
+/// Qualquer outro erro vira `InvalidPath`: o chamador nunca recebe um caminho
+/// que não pôde ser verificado.
 fn ensure_inside_any(roots: &[PathBuf], path: &Path) -> Result<PathBuf> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) => {
@@ -387,8 +417,14 @@ fn ensure_inside_any(roots: &[PathBuf], path: &Path) -> Result<PathBuf> {
             {
                 return Err(outside_roots(path));
             }
-            if roots.iter().any(|root| path.starts_with(root)) {
-                Ok(path.to_path_buf())
+            let canonical = canonicalize_missing(path)?;
+            let allowed = roots.iter().any(|root| {
+                std::fs::canonicalize(root)
+                    .map(|root| canonical.starts_with(root))
+                    .unwrap_or_else(|_| canonical.starts_with(root) || path.starts_with(root))
+            });
+            if allowed {
+                Ok(canonical)
             } else {
                 Err(outside_roots(path))
             }
@@ -397,6 +433,45 @@ fn ensure_inside_any(roots: &[PathBuf], path: &Path) -> Result<PathBuf> {
             "{}: {error}",
             path.display()
         ))),
+    }
+}
+
+/// Canonicaliza um caminho que ainda não existe: resolve o ancestral existente
+/// mais próximo e reanexa os componentes ausentes, na ordem original.
+///
+/// O ancestral pode ser um link simbólico de raiz (caso suportado pelo Deck); o
+/// que importa é que a parte que já existe seja resolvida, para que a escrita e
+/// as consultas ao journal usem exatamente o mesmo caminho depois da criação.
+fn canonicalize_missing(path: &Path) -> Result<PathBuf> {
+    let mut missing: Vec<std::ffi::OsString> = Vec::new();
+    let mut current = path;
+
+    loop {
+        match std::fs::symlink_metadata(current) {
+            Ok(_) => {
+                let mut canonical = std::fs::canonicalize(current).map_err(|error| {
+                    LutrisError::InvalidPath(format!("{}: {error}", current.display()))
+                })?;
+                for component in missing.iter().rev() {
+                    canonical.push(component);
+                }
+                return Ok(canonical);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let name = current
+                    .file_name()
+                    .map(|name| name.to_os_string())
+                    .ok_or_else(|| outside_roots(path))?;
+                missing.push(name);
+                current = current.parent().ok_or_else(|| outside_roots(path))?;
+            }
+            Err(error) => {
+                return Err(LutrisError::InvalidPath(format!(
+                    "{}: {error}",
+                    current.display()
+                )));
+            }
+        }
     }
 }
 
@@ -990,8 +1065,9 @@ pub fn read_raw(target: &ConfigTarget) -> Result<RawConfig> {
 /// Substitui o YAML inteiro do alvo, com backup e journal.
 ///
 /// Mesmas guardas de `apply_changes`: `guard()`, recusa de link simbólico e
-/// hash esperado. O texto precisa ser um mapa na raiz (ou vazio). `Err`
-/// significa "nada mudou": uma falha ao registrar o journal reverte a escrita.
+/// hash esperado. O texto precisa ser um mapa na raiz (vazio ou só comentários
+/// também valem). `Err` significa "nada mudou": uma falha ao registrar o
+/// journal reverte a escrita.
 pub fn save_raw(
     target: &ConfigTarget,
     text: &str,
@@ -1011,7 +1087,9 @@ pub fn save_raw(
         let parsed: serde_yaml::Value = serde_yaml::from_str(text).map_err(|error| {
             LutrisError::Config(format!("YAML inválido, nada foi escrito: {error}"))
         })?;
-        if !parsed.is_mapping() {
+        // Um arquivo só com comentários parseia como `Null`, que é o mesmo
+        // estado vazio aceito por `apply_changes`.
+        if !parsed.is_mapping() && !parsed.is_null() {
             return Err(LutrisError::Config(
                 "o YAML precisa ter um mapa na raiz; nada foi escrito".into(),
             ));

@@ -1110,6 +1110,35 @@ fn raw_invalid_yaml_is_rejected_without_write() {
 }
 
 #[test]
+fn raw_comment_only_text_is_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    std::fs::create_dir_all(root.join("runners")).unwrap();
+    std::fs::write(root.join("system.yml"), "system: {}\n").unwrap();
+    std::fs::write(root.join("runners/wine.yml"), "wine: {}\n").unwrap();
+    std::fs::write(root.join("games/alpha.yml"), "game:\n  args: --old\n").unwrap();
+    let target = game_target(root);
+    let raw = read_raw(&target).unwrap();
+    let journal = root.join("journal.jsonl");
+    let text = "# apenas um comentário\n";
+
+    let entry = save_raw(
+        &target,
+        text,
+        &raw.hash,
+        &journal,
+        &root.join("backups"),
+        || Ok(()),
+    )
+    .unwrap();
+
+    assert_eq!(std::fs::read_to_string(&target.path).unwrap(), text);
+    assert_eq!(entry.result_hash, hash_of(&target.path));
+    assert_eq!(read_journal(&journal, &target.path.to_string_lossy()).unwrap().len(), 1);
+}
+
+#[test]
 fn raw_stale_hash_is_rejected_without_write() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -1453,6 +1482,97 @@ fn target_for_game_rejects_database_file_even_inside_data_dir() {
 
     let result = resolve_target(&paths, &ConfigScope::Game { game_id: 1 });
     assert!(matches!(result, Err(LutrisError::InvalidPath(_))));
+}
+
+#[test]
+fn target_for_game_rejects_database_via_symlinked_games_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("lutris");
+    std::fs::create_dir_all(data.join("config/runners")).unwrap();
+    std::fs::create_dir_all(data.join("runners")).unwrap();
+    std::fs::write(data.join("config/system.yml"), "system: {}\n").unwrap();
+    // `games/` aponta para `DATA_DIR`: tudo que existe no data dir, inclusive o
+    // `pga.db`, passaria a estar "dentro" da raiz de jogos após canonicalizar.
+    std::os::unix::fs::symlink(&data, data.join("config/games")).unwrap();
+    let db = data.join("pga.db");
+    write_game_db(dir.path(), Some(db.to_str().unwrap()));
+
+    let paths = LutrisPaths {
+        data_dir: data.clone(),
+        config_dir: Some(data.join("config")),
+        db_path: db.clone(),
+        games_dir: Some(data.join("config/games")),
+        runners_dir: Some(data.join("runners")),
+        coverart_dir: None,
+        banners_dir: None,
+        system_yml: Some(data.join("config/system.yml")),
+        flatpak: false,
+    };
+
+    let result = resolve_target(&paths, &ConfigScope::Game { game_id: 1 });
+    assert!(
+        matches!(result, Err(LutrisError::InvalidPath(_))),
+        "o pga.db não pode virar alvo de jogo, mesmo via games/ simbólico"
+    );
+}
+
+#[test]
+fn symlinked_config_root_journals_canonical_path_and_undo_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("lutris");
+    std::fs::create_dir_all(data.join("real-config/runners")).unwrap();
+    std::fs::create_dir_all(data.join("runners")).unwrap();
+    // A raiz de config é um link simbólico; o alvo `system.yml` ainda não existe.
+    std::os::unix::fs::symlink(data.join("real-config"), data.join("config")).unwrap();
+
+    let paths = LutrisPaths {
+        data_dir: data.clone(),
+        config_dir: Some(data.join("config")),
+        db_path: data.join("pga.db"),
+        games_dir: None,
+        runners_dir: Some(data.join("runners")),
+        coverart_dir: None,
+        banners_dir: None,
+        system_yml: None,
+        flatpak: false,
+    };
+
+    let journal = data.join("journal.jsonl");
+    let backups = data.join("backups");
+    let target = resolve_target(&paths, &ConfigScope::System).unwrap();
+    let canonical_root = std::fs::canonicalize(data.join("real-config")).unwrap();
+    assert_eq!(target.path, canonical_root.join("system.yml"));
+    assert!(!target.path.exists());
+
+    apply_changes(
+        &target,
+        &[change("system", "gamemode", json!(true))],
+        &lutris_core::settings::sha256_hex(b""),
+        &journal,
+        &backups,
+        || Ok(()),
+    )
+    .unwrap();
+    assert!(target.path.exists());
+
+    // A primeira escrita precisa ter registrado o caminho canônico; senão o
+    // histórico (que filtra pelo caminho canônico depois da criação) fica vazio.
+    let entries = read_journal(&journal, &target.path.to_string_lossy()).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, "apply");
+    assert_eq!(entries[0].target_path, target.path.to_string_lossy());
+
+    // Re-resolver depois que o arquivo existe devolve o mesmo caminho estável.
+    let again = resolve_target(&paths, &ConfigScope::System).unwrap();
+    assert_eq!(again.path, target.path);
+
+    undo_last(&again, &journal, &backups, || Ok(())).unwrap();
+    assert!(!target.path.exists());
+
+    let entries = read_journal(&journal, &again.path.to_string_lossy()).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[1].kind, "undo");
+    assert_eq!(entries[1].undoes.as_deref(), Some(entries[0].id.as_str()));
 }
 
 #[test]
