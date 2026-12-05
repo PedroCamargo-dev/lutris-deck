@@ -21,6 +21,7 @@ import type {
   ToastMessage,
 } from "./lib/types";
 import { Backdrop } from "./components/Backdrop";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { HintBar } from "./components/HintBar";
 import { Home } from "./components/Home";
 import { GamePage } from "./components/GamePage";
@@ -71,6 +72,7 @@ export default function App() {
   const [settingsGame, setSettingsGame] = useState<Game | null>(null);
   const [deckSettings, setDeckSettings] = useState<DeckSettings | null>(null);
   const [physicalPress, setPhysicalPress] = useState<PhysicalPress | null>(null);
+  const [pendingUninstall, setPendingUninstall] = useState(false);
 
   const gridRef = useRef<GridHandle | null>(null);
   const settingsRef = useRef<SettingsHandle | null>(null);
@@ -88,6 +90,7 @@ export default function App() {
     returnRoute,
     searchOpen,
     settingsGame,
+    pendingUninstall,
   });
   stateRef.current = {
     route,
@@ -100,6 +103,7 @@ export default function App() {
     returnRoute,
     searchOpen,
     settingsGame,
+    pendingUninstall,
   };
 
   const pushToast = useCallback((toast: Omit<ToastMessage, "id">) => {
@@ -316,7 +320,7 @@ export default function App() {
     void api.environment().then(setEnvironment).catch(() => {});
   }, []);
 
-  const handleUninstall = useCallback(() => {
+  const runUninstall = useCallback(() => {
     pushToast({
       tone: "info",
       title: "Desinstalação pelo Lutris",
@@ -324,6 +328,19 @@ export default function App() {
     });
     handleOpenLutris();
   }, [handleOpenLutris, pushToast]);
+
+  const confirmUninstall = useCallback(() => {
+    setPendingUninstall(false);
+    runUninstall();
+  }, [runUninstall]);
+
+  const handleUninstall = useCallback(() => {
+    if (deckSettings?.behavior.confirmDestructive === false) {
+      runUninstall();
+      return;
+    }
+    setPendingUninstall(true);
+  }, [deckSettings, runUninstall]);
 
   const handlePlay = useCallback(
     async (game: Game) => {
@@ -606,7 +623,36 @@ export default function App() {
 
       if (current.launching) return;
 
+      if (current.pendingUninstall) {
+        if (message.kind === "nav" && message.direction) {
+          moveFocus(message.direction);
+          return;
+        }
+        if (message.kind === "button" && message.button === "back") {
+          setPendingUninstall(false);
+          return;
+        }
+        if (message.kind === "button" && message.button === "confirm") {
+          activateActive();
+          return;
+        }
+        return;
+      }
+
       if (current.route === "settings") {
+        const capture = document.querySelector<HTMLElement>(
+          "[data-capture-modal]",
+        );
+        if (capture) {
+          if (message.kind === "nav" && message.direction) {
+            moveFocus(message.direction, capture);
+            return;
+          }
+          if (message.kind === "button") {
+            return;
+          }
+        }
+
         const dialogs = document.querySelectorAll<HTMLElement>(
           '[role="dialog"]:not([hidden])',
         );
@@ -915,7 +961,10 @@ export default function App() {
   }
 
   return (
-    <div className="app" data-family={family}>
+    <div
+      className={`app ${deckSettings?.behavior.reduceMotion ? "app--reduce-motion" : ""}`}
+      data-family={family}
+    >
       <a
         className="skip-link"
         href="#main"
@@ -1068,6 +1117,17 @@ export default function App() {
           resultCount={searchResultCount}
           onChange={setSearchQuery}
           onClose={closeSearch}
+        />
+      )}
+
+      {pendingUninstall && (
+        <ConfirmModal
+          title="Desinstalar pelo Lutris?"
+          message="O Deck não apaga arquivos. O Lutris será aberto para você decidir."
+          confirmLabel="Abrir Lutris"
+          tone="danger"
+          onConfirm={confirmUninstall}
+          onCancel={() => setPendingUninstall(false)}
         />
       )}
     </div>

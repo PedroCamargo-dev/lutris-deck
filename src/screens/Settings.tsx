@@ -11,11 +11,11 @@ import {
   FileCode2,
   FolderOpen,
   History,
-  SlidersHorizontal,
 } from "lucide-react";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConfigPane } from "../components/settings/ConfigPane";
 import type { ConfigPaneHandle } from "../components/settings/ConfigPane";
+import { DeckPane } from "../components/settings/DeckPane";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
 import { SettingsTabs } from "../components/settings/SettingsTabs";
 import { api } from "../lib/api";
@@ -55,7 +55,18 @@ export const SettingsScreen = forwardRef<
     physicalPress: PhysicalPress | null;
     lutrisRunning: boolean;
   }
->(function SettingsScreen({ game, onBack, onOpenLutris, onToast, lutrisRunning }, ref) {
+>(function SettingsScreen(
+  {
+    game,
+    onBack,
+    onOpenLutris,
+    onToast,
+    onDeckSettingsChange,
+    physicalPress,
+    lutrisRunning,
+  },
+  ref,
+) {
   const gameId = game?.id ?? null;
   const gameRunner = game?.runner ?? null;
   const [tab, setTab] = useState<SettingsTab>(gameId === null ? "system" : "game");
@@ -402,10 +413,11 @@ export const SettingsScreen = forwardRef<
           })}
 
         {!game && tab === "deck" && (
-          <p className="settings__placeholder">
-            <SlidersHorizontal size={18} aria-hidden="true" />
-            As opções do Deck aparecem aqui.
-          </p>
+          <DeckPane
+            physicalPress={physicalPress}
+            onSaved={onDeckSettingsChange}
+            onToast={onToast}
+          />
         )}
       </div>
 
