@@ -150,6 +150,6 @@ jobs:
           prerelease: false
           fail_on_unmatched_files: true
           files: |
-            artifacts/ubuntu/*.AppImage
-            artifacts/ubuntu/*.deb
-            artifacts/fedora/*.rpm
+            artifacts/ubuntu/**/*.AppImage
+            artifacts/ubuntu/**/*.deb
+            artifacts/fedora/**/*.rpm
