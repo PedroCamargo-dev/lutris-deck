@@ -1,5 +1,4 @@
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
 
 use lutris_core::paths::LutrisPaths;
 use lutris_core::schema::{
