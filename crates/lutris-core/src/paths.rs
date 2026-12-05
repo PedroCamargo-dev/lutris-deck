@@ -167,6 +167,12 @@ impl LutrisPaths {
             .unwrap_or_else(|| self.config_root().join("system.yml"))
     }
 
+    /// Pasta das versões do runner Wine (`<DATA_DIR>/runners/wine`), sem exigir
+    /// que ela exista. É o alvo de instalação/remoção do gerenciador de runners.
+    pub fn wine_runners_dir(&self) -> PathBuf {
+        self.data_dir.join("runners").join("wine")
+    }
+
     /// Destino de escrita da config de um runner, **sem** exigir que o arquivo
     /// exista (é o caminho que a UI vai criar/editar).
     ///

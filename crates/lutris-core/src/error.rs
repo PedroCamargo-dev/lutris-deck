@@ -58,6 +58,24 @@ pub enum LutrisError {
     #[error("O Lutris está aberto. Feche-o para editar a configuração.")]
     LutrisRunningConfig,
 
+    #[error("Outra operação de runner está em andamento. Aguarde terminar.")]
+    RunnerBusy,
+
+    #[error("O Lutris está aberto. Feche-o para gerenciar runners.")]
+    RunnerLutrisRunning,
+
+    #[error("Espaço insuficiente para instalar o runner: precisa de {needed} bytes, há {free}.")]
+    RunnerDiskFull { needed: u64, free: u64 },
+
+    #[error("Não foi possível mover o runner para a lixeira: {0}")]
+    RunnerTrash(String),
+
+    #[error("O arquivo do runner é inválido: {0}")]
+    RunnerArchive(String),
+
+    #[error("A versão de runner não foi encontrada: {0}")]
+    RunnerNotFound(String),
+
     #[error("Caminho inválido: {0}")]
     InvalidPath(String),
 
@@ -92,6 +110,12 @@ impl LutrisError {
             Self::ConfigNotFound(_) => "config_not_found",
             Self::SchemaUnavailable(_) => "schema_unavailable",
             Self::LutrisRunningConfig => "lutris_running_config",
+            Self::RunnerBusy => "runner_busy",
+            Self::RunnerLutrisRunning => "runner_lutris_running",
+            Self::RunnerDiskFull { .. } => "runner_disk_full",
+            Self::RunnerTrash(_) => "runner_trash_failed",
+            Self::RunnerArchive(_) => "runner_archive_invalid",
+            Self::RunnerNotFound(_) => "runner_not_found",
             Self::InvalidPath(_) => "invalid_path",
             Self::Io(_) => "io_error",
             Self::Sqlite(_) => "sqlite_error",
