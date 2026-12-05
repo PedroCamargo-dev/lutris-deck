@@ -112,7 +112,9 @@ pub fn save(credentials: &IgdbCredentials) -> Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     let content = serde_json::to_vec_pretty(credentials).map_err(|error| {
-        LutrisError::Config(format!("não foi possível serializar as credenciais: {error}"))
+        LutrisError::Config(format!(
+            "não foi possível serializar as credenciais: {error}"
+        ))
     })?;
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));
     {
@@ -139,8 +141,16 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
+fn token_cache_path() -> PathBuf {
+    LutrisPaths::deck_cache_dir().join("igdb-token.json")
+}
+
+fn clear_token_cache() {
+    let _ = std::fs::remove_file(token_cache_path());
+}
+
 fn token(credentials: &IgdbCredentials) -> Result<String> {
-    let cache_path = LutrisPaths::deck_cache_dir().join("igdb-token.json");
+    let cache_path = token_cache_path();
     if let Ok(text) = std::fs::read_to_string(&cache_path) {
         if let Ok(cache) = serde_json::from_str::<CachedToken>(&text) {
             if cache.expires_at > now() + 60
@@ -196,22 +206,35 @@ fn token(credentials: &IgdbCredentials) -> Result<String> {
     Ok(access_token)
 }
 
-pub fn find_cover(
-    credentials: &IgdbCredentials,
-    name: &str,
-    year: Option<i64>,
-) -> Result<String> {
-    let access_token = token(credentials)?;
+pub fn find_cover(credentials: &IgdbCredentials, name: &str, year: Option<i64>) -> Result<String> {
     let body = format!(
         "search \"{}\"; fields name,cover.url,first_release_date; limit 10;",
         escape_query(name)
     );
-    let response = ureq::post("https://api.igdb.com/v4/games")
-        .set("Client-ID", &credentials.client_id)
-        .set("Authorization", &format!("Bearer {access_token}"))
-        .set("Accept", "application/json")
-        .send_string(&body)
-        .map_err(|error| LutrisError::Config(format!("IGDB recusou a busca: {error}")))?;
+    let access_token = token(credentials)?;
+    let request = |access_token: &str| {
+        ureq::post("https://api.igdb.com/v4/games")
+            .set("Client-ID", &credentials.client_id)
+            .set("Authorization", &format!("Bearer {access_token}"))
+            .set("Accept", "application/json")
+            .send_string(&body)
+    };
+    let response = match request(&access_token) {
+        Ok(response) => response,
+        // Um token em cache pode ter sido revogado/rotacionado no Twitch:
+        // descarta o cache e tenta uma única vez com um token novo.
+        Err(ureq::Error::Status(401, _)) => {
+            clear_token_cache();
+            let fresh = token(credentials)?;
+            request(&fresh)
+                .map_err(|error| LutrisError::Config(format!("IGDB recusou a busca: {error}")))?
+        }
+        Err(error) => {
+            return Err(LutrisError::Config(format!(
+                "IGDB recusou a busca: {error}"
+            )));
+        }
+    };
     let games: Vec<IgdbGame> = response
         .into_json()
         .map_err(|error| LutrisError::Config(format!("resposta inválida do IGDB: {error}")))?;
