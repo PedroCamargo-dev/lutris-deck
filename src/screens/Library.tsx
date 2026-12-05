@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode, RefObject } from "react";
-import { Search } from "lucide-react";
+import { Search, Plus } from "lucide-react";
 import { runnerName, serviceKey, serviceLabel } from "../lib/format";
 import type { Game } from "../lib/types";
 import { CoverGrid, type GridHandle } from "../components/CoverGrid";
@@ -59,6 +59,7 @@ export function Library({
   onFocusGame,
   onOpenLutris,
   onResultCount = () => {},
+  onAddGame,
   searchActive = false,
 }: {
   games: Game[];
@@ -71,6 +72,7 @@ export function Library({
   onFocusGame: (game: Game | null) => void;
   onOpenLutris: () => void;
   onResultCount: (count: number) => void;
+  onAddGame: () => void;
   searchActive?: boolean;
 }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -187,6 +189,16 @@ export function Library({
         </div>
 
         <div className="library__controls">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-focusable
+            data-add-game
+            onClick={onAddGame}
+          >
+            <Plus size={16} aria-hidden="true" /> Adicionar
+          </button>
+
           <button
             type="button"
             className="btn btn--ghost btn--sm library__search"

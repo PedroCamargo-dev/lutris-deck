@@ -31,6 +31,7 @@ import { SearchOverlay } from "./components/SearchOverlay";
 import { ErrorScreen, Splash } from "./components/States";
 import { TopBar } from "./components/TopBar";
 import { Library } from "./screens/Library";
+import { AddGamesScreen } from "./screens/AddGames";
 import { SettingsScreen } from "./screens/Settings";
 import type { PhysicalPress, SettingsHandle } from "./screens/Settings";
 import { System } from "./screens/System";
@@ -319,6 +320,35 @@ export default function App() {
     setRoute("settings");
     void api.environment().then(setEnvironment).catch(() => {});
   }, []);
+
+  const refreshLibrary = useCallback(async () => {
+    try {
+      const [homeData, list] = await Promise.all([api.home(), api.games()]);
+      setHome(homeData);
+      setGames(list);
+    } catch (error) {
+      pushToast({
+        tone: "danger",
+        title: "Não foi possível atualizar a biblioteca",
+        detail: errorText(error),
+      });
+    }
+  }, [pushToast]);
+
+  const handleAddGame = useCallback(() => {
+    setPanelGame(null);
+    setSearchOpen(false);
+    setZone("nav");
+    setRoute("add");
+  }, []);
+
+  const handleBackFromAdd = useCallback(() => {
+    setRoute("library");
+    void refreshLibrary();
+    window.setTimeout(() => {
+      focusFirst(".library__head [data-add-game]") || gridRef.current?.focusFirst();
+    }, 90);
+  }, [refreshLibrary]);
 
   const runUninstall = useCallback(() => {
     pushToast({
@@ -639,6 +669,39 @@ export default function App() {
         return;
       }
 
+      if (current.route === "add") {
+        const dialog = document.querySelector<HTMLElement>(
+          '[role="dialog"]:not([hidden])',
+        );
+        if (dialog) {
+          if (message.kind === "nav" && message.direction) {
+            moveFocus(message.direction, dialog);
+            return;
+          }
+          if (message.kind === "button" && message.button === "back") {
+            dialog.querySelector<HTMLElement>("[data-modal-close]")?.click();
+            return;
+          }
+          if (message.kind === "button" && message.button === "confirm") {
+            activateActive();
+            return;
+          }
+          return;
+        }
+        if (message.kind === "nav" && message.direction) {
+          moveFocus(message.direction);
+          return;
+        }
+        if (message.kind === "button" && message.button === "back") {
+          handleBackFromAdd();
+          return;
+        }
+        if (message.kind === "button" && message.button === "confirm") {
+          activateActive();
+        }
+        return;
+      }
+
       if (current.route === "settings") {
         const capture = document.querySelector<HTMLElement>(
           "[data-capture-modal]",
@@ -793,7 +856,7 @@ export default function App() {
           return;
       }
     },
-    [closePanel, closeSearch, go, handleBackFromGame],
+    [closePanel, closeSearch, go, handleAddGame, handleBackFromAdd, handleBackFromGame],
   );
 
   const handleStop = useCallback(() => {
@@ -889,7 +952,7 @@ export default function App() {
       if (target.closest(".cover-grid")) setZone("grid");
       else if (
         target.closest(
-          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .settings, .state, .error-screen",
+          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .settings, .addgames, .state, .error-screen",
         )
       ) {
         setZone("nav");
@@ -922,6 +985,10 @@ export default function App() {
       } else if (route === "settings") {
         if (!focusFirst(".settings-tab[aria-selected='true']")) {
           focusFirst(".settings [data-focusable]") || focusFirst();
+        }
+      } else if (route === "add") {
+        if (!focusFirst(".addgames [data-focusable]")) {
+          focusFirst();
         }
       } else if (!focusFirst(".system [data-focusable]")) {
         focusFirst();
@@ -1027,6 +1094,7 @@ export default function App() {
             onFocusGame={setFocusedGame}
             onOpenLutris={handleOpenLutris}
             onResultCount={setSearchResultCount}
+            onAddGame={handleAddGame}
             searchActive={searchOpen}
           />
         )}
@@ -1043,6 +1111,14 @@ export default function App() {
             onOpenPath={handleOpenPath}
             onConfigure={handleConfigure}
             onUninstall={handleUninstall}
+          />
+        )}
+
+        {route === "add" && (
+          <AddGamesScreen
+            onBack={handleBackFromAdd}
+            onToast={pushToast}
+            onLibraryChanged={() => void refreshLibrary()}
           />
         )}
 

@@ -3870,3 +3870,178 @@
     padding: 10px 12px;
   }
 }
+
+/* Marco 4 — adicionar jogos */
+.addgames {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: 28px var(--gutter) 18px;
+  gap: 18px;
+}
+
+.addgames__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  flex: none;
+}
+
+.addgames__head h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.4vw, 2.2rem);
+}
+
+.addgames__head p {
+  margin: 4px 0 0;
+  color: var(--paper-dim);
+}
+
+.addgames__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.addgames__list {
+  display: grid;
+  gap: 10px;
+  max-width: 920px;
+}
+
+.addgame-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--paper);
+  background: var(--ink-850);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.addgame-row:hover,
+.addgame-row:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--ink-800);
+}
+
+.addgame-row__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--ink-700);
+  color: var(--ember);
+}
+
+.addgame-row__text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.addgame-row__text strong {
+  font-size: 1rem;
+}
+
+.addgame-row__text small {
+  color: var(--paper-dim);
+  font-size: 0.86rem;
+}
+
+.addgames__form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 760px;
+}
+
+.addgames__form .btn {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 46px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.addgames__hint {
+  color: var(--paper-dim);
+  margin: 0 0 4px;
+}
+
+.addgames__path {
+  color: var(--paper-mute);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.addgames__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--paper-dim);
+  font-size: 0.9rem;
+}
+
+.addgames__error {
+  color: #ff8e8e;
+  overflow-wrap: anywhere;
+}
+
+.addgames__results {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.addgames__result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  text-align: left;
+  color: var(--paper);
+  background: var(--ink-850);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.addgames__result > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.addgames__result small {
+  color: var(--paper-dim);
+  overflow-wrap: anywhere;
+}
+
+.addgames__result.is-error {
+  border-color: rgba(255, 142, 142, 0.45);
+}
+
+@media (max-width: 760px) {
+  .addgames {
+    padding-inline: 16px;
+  }
+
+  .addgames__head {
+    flex-direction: column;
+  }
+
+  .addgame-row {
+    grid-template-columns: 40px minmax(0, 1fr) 20px;
+  }
+}

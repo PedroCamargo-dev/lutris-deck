@@ -62,6 +62,13 @@ export function HintBar({
       ["lb", "Seção"],
       ["rb", "Seção"],
     ];
+  } else if (route === "add") {
+    hints = [
+      ["confirm", "Abrir"],
+      ["back", "Voltar"],
+      ["lb", "Seção"],
+      ["rb", "Seção"],
+    ];
   } else if (route === "system") {
     hints = [
       ["confirm", "Abrir"],

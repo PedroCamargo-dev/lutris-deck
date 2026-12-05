@@ -1,5 +1,5 @@
 export type GlyphFamily = "xbox" | "playstation" | "switch" | "generic" | "keyboard";
-export type Route = "home" | "library" | "system" | "game" | "settings";
+export type Route = "home" | "library" | "system" | "game" | "settings" | "add";
 export type Dir = "left" | "right" | "up" | "down";
 export type GlyphButton =
   | "confirm"
@@ -308,4 +308,41 @@ export interface RunnerSchema {
 export interface ConfigApplyResult {
   entry: JournalEntry;
   view: ConfigView;
+}
+
+/** Resultado da busca de instaladores no site do Lutris. */
+export interface LutrisSearchResult {
+  name: string;
+  slug: string;
+  year: number | null;
+  platforms: string[];
+  coverUrl: string | null;
+}
+
+/** Entrada do formulário de instalador Windows. */
+export interface WindowsInstallerInput {
+  name: string;
+  slug?: string | null;
+  preset: string;
+  locale: string;
+}
+
+/** Entrada do formulário “Adicionar jogo instalado localmente”. */
+export interface NewGameInput {
+  name: string;
+  runner: "wine" | "linux";
+  executable: string;
+  directory: string;
+  args?: string | null;
+  prefix?: string | null;
+  year?: number | null;
+}
+
+/** Resultado de importar uma pasta de ROMs. */
+export interface RomImportResult {
+  file: string;
+  name: string | null;
+  platform: string | null;
+  id: number | null;
+  error: string | null;
 }

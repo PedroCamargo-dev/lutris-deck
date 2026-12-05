@@ -216,6 +216,37 @@ fn get_session_stats(game_id: i64) -> Result<SessionStats> {
 }
 
 #[tauri::command]
+fn search_lutris_games(query: String) -> Result<Vec<lutris_core::acquisition::LutrisSearchResult>> {
+    lutris_core::acquisition::search_lutris(&query)
+}
+
+#[tauri::command]
+fn install_script(state: State<'_, AppState>, path: String) -> Result<()> {
+    let paths = state.paths.lock().unwrap().clone();
+    lutris_core::acquisition::install_script(&paths, std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn install_windows_exe(
+    state: State<'_, AppState>,
+    input: lutris_core::acquisition::WindowsInstallerInput,
+) -> Result<String> {
+    let paths = state.paths.lock().unwrap().clone();
+    let cache = LutrisPaths::deck_cache_dir().join("installers");
+    let path = lutris_core::acquisition::install_windows_exe(&paths, &input, &cache)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn import_roms(
+    state: State<'_, AppState>,
+    directory: String,
+) -> Result<Vec<lutris_core::acquisition::RomImportResult>> {
+    let paths = state.paths.lock().unwrap().clone();
+    lutris_core::acquisition::import_roms(&paths, std::path::Path::new(&directory))
+}
+
+#[tauri::command]
 fn add_local_game(
     state: State<'_, AppState>,
     input: lutris_core::acquisition::NewGameInput,
@@ -819,6 +850,10 @@ pub fn run() {
             hide_deck,
             open_in_lutris,
             open_installer,
+            search_lutris_games,
+            install_script,
+            install_windows_exe,
+            import_roms,
             open_path,
             get_config_schema,
             get_config,

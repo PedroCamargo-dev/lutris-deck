@@ -1,0 +1,612 @@
+import { useCallback, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Download,
+  FileCode2,
+  FolderSearch,
+  Gamepad2,
+  Import,
+  ListPlus,
+  Loader2,
+  Search,
+} from "lucide-react";
+import { api } from "../lib/api";
+import { errorText } from "../lib/errors";
+import type {
+  LutrisSearchResult,
+  RomImportResult,
+  ToastMessage,
+} from "../lib/types";
+import { TextPrompt } from "../components/settings/TextPrompt";
+
+type View = "hub" | "site" | "windows" | "script" | "roms" | "local";
+
+type Prompt = {
+  title: string;
+  value: string;
+  mode?: "text" | "number" | "path";
+  allowEmpty?: boolean;
+  onApply: (value: string) => void;
+};
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+export function AddGamesScreen({
+  onBack,
+  onToast,
+  onLibraryChanged,
+}: {
+  onBack: () => void;
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onLibraryChanged: () => void;
+}) {
+  const [view, setView] = useState<View>("hub");
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+
+  const openPrompt = useCallback((next: Prompt) => setPrompt(next), []);
+
+  const title = useMemo(() => {
+    switch (view) {
+      case "site":
+        return "Buscar no Lutris";
+      case "windows":
+        return "Instalar jogo do Windows";
+      case "script":
+        return "Instalar de um script";
+      case "roms":
+        return "Importar ROMs";
+      case "local":
+        return "Adicionar jogo local";
+      default:
+        return "Adicionar jogos";
+    }
+  }, [view]);
+
+  return (
+    <section className="addgames" aria-label="Adicionar jogos">
+      <header className="addgames__head">
+        <button
+          type="button"
+          className="btn btn--ghost"
+          data-focusable
+          onClick={() => (view === "hub" ? onBack() : setView("hub"))}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+          {view === "hub" ? "Voltar" : "Menu"}
+        </button>
+        <div>
+          <h1>{title}</h1>
+          <p>Instale, importe ou cadastre um jogo no Lutris.</p>
+        </div>
+      </header>
+
+      <div className="addgames__body" data-scroll-root>
+        {view === "hub" && (
+          <div className="addgames__list">
+            <AddRow
+              icon={<Search size={20} />}
+              title="Procurar instaladores no site do Lutris"
+              subtitle="Busque jogos da comunidade e abra o instalador."
+              onClick={() => setView("site")}
+            />
+            <AddRow
+              icon={<Download size={20} />}
+              title="Instalar jogo do Windows a partir de um executável"
+              subtitle="Crie um prefixo Wine e rode o instalador .exe."
+              onClick={() => setView("windows")}
+            />
+            <AddRow
+              icon={<FileCode2 size={20} />}
+              title="Instalar de um script de instalação local"
+              subtitle="Execute um arquivo YAML do Lutris."
+              onClick={() => setView("script")}
+            />
+            <AddRow
+              icon={<Import size={20} />}
+              title="Importar ROMs"
+              subtitle="Identifique ROMs por MD5 (TOSEC, No-Intro, Redump)."
+              onClick={() => setView("roms")}
+            />
+            <AddRow
+              icon={<ListPlus size={20} />}
+              title="Adicionar jogo instalado localmente"
+              subtitle="Configure manualmente um executável que já está no disco."
+              onClick={() => setView("local")}
+            />
+          </div>
+        )}
+
+        {view === "site" && (
+          <SiteSearch
+            onToast={onToast}
+            onPrompt={openPrompt}
+            onBack={() => setView("hub")}
+          />
+        )}
+        {view === "windows" && (
+          <WindowsForm
+            onToast={onToast}
+            onPrompt={openPrompt}
+            onBack={() => setView("hub")}
+          />
+        )}
+        {view === "script" && (
+          <ScriptForm
+            onToast={onToast}
+            onBack={() => setView("hub")}
+          />
+        )}
+        {view === "roms" && (
+          <RomImport
+            onToast={onToast}
+            onLibraryChanged={onLibraryChanged}
+            onBack={() => setView("hub")}
+          />
+        )}
+        {view === "local" && (
+          <LocalGameForm
+            onToast={onToast}
+            onPrompt={openPrompt}
+            onLibraryChanged={onLibraryChanged}
+            onBack={() => setView("hub")}
+          />
+        )}
+      </div>
+
+      {prompt && (
+        <TextPrompt
+          title={prompt.title}
+          value={prompt.value}
+          mode={prompt.mode}
+          allowEmpty={prompt.allowEmpty}
+          onApply={(value) => {
+            prompt.onApply(value);
+            setPrompt(null);
+          }}
+          onCancel={() => setPrompt(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function AddRow({
+  icon,
+  title,
+  subtitle,
+  onClick,
+}: {
+  icon: ReactNode;
+  title: string;
+  subtitle: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="addgame-row" data-focusable onClick={onClick}>
+      <span className="addgame-row__icon">{icon}</span>
+      <span className="addgame-row__text">
+        <strong>{title}</strong>
+        <small>{subtitle}</small>
+      </span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+function SiteSearch({
+  onToast,
+  onPrompt,
+  onBack,
+}: {
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onPrompt: (prompt: Prompt) => void;
+  onBack: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<LutrisSearchResult[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const search = async (term: string) => {
+    setQuery(term);
+    if (!term.trim()) {
+      setResults([]);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      setResults(await api.searchLutrisGames(term));
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const install = async (game: LutrisSearchResult) => {
+    try {
+      await api.openInstaller(game.slug);
+      onToast({
+        tone: "info",
+        title: "Instalador aberto no Lutris",
+        detail: "Conclua a instalação e volte ao Deck.",
+      });
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível abrir o instalador",
+        detail: errorText(cause),
+      });
+    }
+  };
+
+  return (
+    <div className="addgames__form">
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() =>
+          onPrompt({
+            title: "Buscar no Lutris",
+            value: query,
+            onApply: (value) => void search(value),
+          })
+        }
+      >
+        <Search size={16} aria-hidden="true" /> {query || "Digite o nome do jogo"}
+      </button>
+      {busy && <p className="addgames__status"><Loader2 size={16} /> Buscando…</p>}
+      {error && <p className="addgames__error">{error}</p>}
+      <div className="addgames__results">
+        {results.map((game) => (
+          <button
+            key={game.slug}
+            type="button"
+            className="addgames__result"
+            data-focusable
+            onClick={() => void install(game)}
+          >
+            <span>
+              <strong>{game.name}</strong>
+              <small>
+                {[game.year, game.platforms.join(", ")].filter(Boolean).join(" · ")}
+              </small>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        ))}
+        {!busy && query && results.length === 0 && !error && (
+          <p className="addgames__status">Nenhum instalador encontrado.</p>
+        )}
+      </div>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
+        Voltar ao menu
+      </button>
+    </div>
+  );
+}
+
+function WindowsForm({
+  onToast,
+  onPrompt,
+  onBack,
+}: {
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onPrompt: (prompt: Prompt) => void;
+  onBack: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [preset, setPreset] = useState("win10");
+  const [locale, setLocale] = useState("pt_BR.UTF-8");
+  const [busy, setBusy] = useState(false);
+  const presets = ["win11", "win10", "win7", "winxp", "win98"];
+
+  const submit = async () => {
+    if (!name.trim()) {
+      onToast({ tone: "info", title: "Informe o nome do jogo" });
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.installWindowsExe({
+        name,
+        slug: slugify(name),
+        preset,
+        locale,
+      });
+      onToast({
+        tone: "info",
+        title: "Instalador do Windows aberto",
+        detail: "Escolha o .exe e conclua no Lutris.",
+      });
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível abrir o instalador",
+        detail: errorText(cause),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="addgames__form">
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() =>
+          onPrompt({
+            title: "Nome do jogo",
+            value: name,
+            onApply: setName,
+          })
+        }
+      >
+        <Gamepad2 size={16} aria-hidden="true" /> {name || "Nome do jogo"}
+      </button>
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() => setPreset(presets[(presets.indexOf(preset) + 1) % presets.length])}
+      >
+        Windows: {preset}
+      </button>
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() =>
+          onPrompt({
+            title: "Locale do instalador",
+            value: locale,
+            onApply: setLocale,
+          })
+        }
+      >
+        Locale: {locale}
+      </button>
+      <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void submit()}>
+        {busy ? "Abrindo…" : "Abrir instalador"}
+      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
+        Voltar ao menu
+      </button>
+    </div>
+  );
+}
+
+function ScriptForm({
+  onToast,
+  onBack,
+}: {
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onBack: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+
+  const choose = async () => {
+    const path = await api.pickPath(false);
+    if (!path) return;
+    setBusy(true);
+    try {
+      await api.installScript(path);
+      onToast({
+        tone: "info",
+        title: "Instalador aberto no Lutris",
+        detail: "Conclua a instalação e volte ao Deck.",
+      });
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível abrir o script",
+        detail: errorText(cause),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="addgames__form">
+      <p className="addgames__hint">
+        Selecione um arquivo <code>.yml</code> ou <code>.yaml</code> de instalador do Lutris.
+      </p>
+      <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void choose()}>
+        <FileCode2 size={16} aria-hidden="true" /> {busy ? "Abrindo…" : "Escolher script"}
+      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
+        Voltar ao menu
+      </button>
+    </div>
+  );
+}
+
+function RomImport({
+  onToast,
+  onLibraryChanged,
+  onBack,
+}: {
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onLibraryChanged: () => void;
+  onBack: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<RomImportResult[]>([]);
+  const [directory, setDirectory] = useState("");
+
+  const choose = async () => {
+    const path = await api.pickPath(true);
+    if (!path) return;
+    setDirectory(path);
+    setBusy(true);
+    try {
+      const imported = await api.importRoms(path);
+      setResults(imported);
+      const ok = imported.filter((item) => !item.error).length;
+      onToast({
+        tone: ok > 0 ? "success" : "info",
+        title: `${ok} ROM(s) importada(s)`,
+        detail: ok ? "A biblioteca foi atualizada." : "Nenhum hash foi reconhecido.",
+      });
+      if (ok > 0) onLibraryChanged();
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível importar as ROMs",
+        detail: errorText(cause),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="addgames__form">
+      <p className="addgames__hint">
+        O Lutris identifica ROMs por MD5 e consulta TOSEC/No-Intro/Redump.
+      </p>
+      <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void choose()}>
+        <FolderSearch size={16} aria-hidden="true" /> {busy ? "Importando…" : "Escolher pasta de ROMs"}
+      </button>
+      {directory && <code className="addgames__path">{directory}</code>}
+      {busy && <p className="addgames__status"><Loader2 size={16} /> Lendo e identificando…</p>}
+      <div className="addgames__results">
+        {results.map((item) => (
+          <div key={item.file} className={`addgames__result ${item.error ? "is-error" : ""}`}>
+            <span>
+              <strong>{item.name ?? item.file.split("/").pop()}</strong>
+              <small>{item.error ?? item.platform ?? "Importado"}</small>
+            </span>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
+        Voltar ao menu
+      </button>
+    </div>
+  );
+}
+
+function LocalGameForm({
+  onToast,
+  onPrompt,
+  onLibraryChanged,
+  onBack,
+}: {
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onPrompt: (prompt: Prompt) => void;
+  onLibraryChanged: () => void;
+  onBack: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [runner, setRunner] = useState<"wine" | "linux">("wine");
+  const [executable, setExecutable] = useState("");
+  const [directory, setDirectory] = useState("");
+  const [args, setArgs] = useState("");
+  const [prefix, setPrefix] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (kind: "executable" | "directory" | "prefix") => {
+    const path = await api.pickPath(kind !== "executable");
+    if (!path) return;
+    if (kind === "executable") setExecutable(path);
+    else if (kind === "directory") setDirectory(path);
+    else setPrefix(path);
+  };
+
+  const submit = async () => {
+    if (!name.trim() || !executable || !directory) {
+      onToast({
+        tone: "info",
+        title: "Preencha nome, executável e diretório",
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      const game = await api.addLocalGame({
+        name,
+        runner,
+        executable,
+        directory,
+        args: args || null,
+        prefix: prefix || null,
+      });
+      onToast({
+        tone: "success",
+        title: `${game.name} adicionado`,
+        detail: "A biblioteca foi atualizada.",
+      });
+      onLibraryChanged();
+      onBack();
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível adicionar o jogo",
+        detail: errorText(cause),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="addgames__form">
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() => onPrompt({ title: "Nome do jogo", value: name, onApply: setName })}
+      >
+        {name || "Nome do jogo"}
+      </button>
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() => setRunner((current) => (current === "wine" ? "linux" : "wine"))}
+      >
+        Runner: {runner === "wine" ? "Wine" : "Linux"}
+      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={() => void pick("executable")}>
+        <FolderSearch size={16} aria-hidden="true" /> {executable || "Executável"}
+      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={() => void pick("directory")}>
+        <FolderSearch size={16} aria-hidden="true" /> {directory || "Diretório de trabalho"}
+      </button>
+      <button
+        type="button"
+        className="btn btn--ghost"
+        data-focusable
+        onClick={() => onPrompt({ title: "Argumentos", value: args, allowEmpty: true, onApply: setArgs })}
+      >
+        Argumentos: {args || "nenhum"}
+      </button>
+      {runner === "wine" && (
+        <button type="button" className="btn btn--ghost" data-focusable onClick={() => void pick("prefix")}>
+          <FolderSearch size={16} aria-hidden="true" /> {prefix || "Prefixo Wine (opcional)"}
+        </button>
+      )}
+      <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void submit()}>
+        {busy ? "Adicionando…" : "Adicionar à biblioteca"}
+      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
+        Voltar ao menu
+      </button>
+    </div>
+  );
+}

@@ -25,11 +25,15 @@ import type {
   IgdbStatus,
   JournalEntry,
   LaunchResponse,
+  LutrisSearchResult,
+  NewGameInput,
   RawConfig,
+  RomImportResult,
   RunningInfo,
   SchemaResponse,
   SessionRecord,
   SessionStats,
+  WindowsInstallerInput,
 } from "./types";
 
 export const isDemo = !isTauri();
@@ -149,6 +153,86 @@ export const api = {
   async openInstaller(slug: string): Promise<void> {
     if (isDemo) return;
     return invoke<void>("open_installer", { slug });
+  },
+
+  async searchLutrisGames(query: string): Promise<LutrisSearchResult[]> {
+    if (isDemo) {
+      await wait(120);
+      const term = query.trim().toLowerCase();
+      if (!term) return [];
+      return [
+        { name: "God of War", slug: "god-of-war", year: 2018, platforms: ["PC"], coverUrl: null },
+        { name: "Hades", slug: "hades", year: 2020, platforms: ["PC"], coverUrl: null },
+        { name: "Celeste", slug: "celeste", year: 2018, platforms: ["PC"], coverUrl: null },
+      ].filter((item) => item.name.toLowerCase().includes(term));
+    }
+    return invoke<LutrisSearchResult[]>("search_lutris_games", { query });
+  },
+
+  async installScript(path: string): Promise<void> {
+    if (isDemo) {
+      await wait(300);
+      return;
+    }
+    return invoke<void>("install_script", { path });
+  },
+
+  async installWindowsExe(input: WindowsInstallerInput): Promise<string> {
+    if (isDemo) {
+      await wait(300);
+      return "/tmp/lutris-deck-demo-windows.yml";
+    }
+    return invoke<string>("install_windows_exe", { input });
+  },
+
+  async addLocalGame(input: NewGameInput): Promise<Game> {
+    if (isDemo) {
+      await wait(350);
+      const id = Math.max(0, ...demoGames.map((game) => game.id)) + 1;
+      const slug = input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "");
+      const created: Game = {
+        id,
+        name: input.name,
+        slug,
+        runner: input.runner,
+        platform: input.runner === "wine" ? "Windows" : "Linux",
+        year: input.year ?? null,
+        directory: input.directory,
+        playtimeSeconds: 0,
+        lastPlayed: null,
+        installed: true,
+        installedAt: Math.floor(Date.now() / 1000),
+        service: null,
+        favorite: false,
+        coverPath: null,
+        bannerPath: null,
+        configPath: null,
+        coverVersion: 0,
+        bannerVersion: 0,
+      };
+      demoGames.push(created);
+      return created;
+    }
+    return invoke<Game>("add_local_game", { input });
+  },
+
+  async importRoms(directory: string): Promise<RomImportResult[]> {
+    if (isDemo) {
+      await wait(500);
+      return [
+        {
+          file: `${directory}/demo-rom.bin`,
+          name: "Demo ROM",
+          platform: "SNES",
+          id: 1,
+          error: null,
+        },
+      ];
+    }
+    return invoke<RomImportResult[]>("import_roms", { directory });
   },
 
   async openPath(path: string): Promise<void> {
