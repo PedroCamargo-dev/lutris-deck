@@ -308,21 +308,23 @@ export const SettingsScreen = forwardRef<
           </div>
         )}
 
-        <div hidden={Boolean(game) || tab !== "system"}>
-          <ConfigPane
-            ref={(handle) => {
-              if (handle) paneRefs.current.set("system", handle);
-              else paneRefs.current.delete("system");
-            }}
-            scope={{ kind: "system" }}
-            sections={["system"]}
-            title="Sistema"
-            lutrisRunning={lutrisRunning}
-            onToast={onToast}
-            onDirtyChange={(dirty) => handleDirtyChange("system", dirty)}
-            onView={(view) => handleView("system", view)}
-          />
-        </div>
+        {!game && (
+          <div hidden={tab !== "system"}>
+            <ConfigPane
+              ref={(handle) => {
+                if (handle) paneRefs.current.set("system", handle);
+                else paneRefs.current.delete("system");
+              }}
+              scope={{ kind: "system" }}
+              sections={["system"]}
+              title="Sistema"
+              lutrisRunning={lutrisRunning}
+              onToast={onToast}
+              onDirtyChange={(dirty) => handleDirtyChange("system", dirty)}
+              onView={(view) => handleView("system", view)}
+            />
+          </div>
+        )}
 
         {game &&
           (game.configPath ? (
@@ -342,7 +344,11 @@ export const SettingsScreen = forwardRef<
               onView={(view) => handleView(`game:${game.id}`, view)}
             />
           ) : (
-            <div className="settings__missing" role="status">
+            <div
+              className="settings__missing"
+              role="region"
+              aria-label="Configuração indisponível"
+            >
               <p>
                 O Lutris não registrou um arquivo de configuração para este
                 jogo.

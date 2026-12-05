@@ -65,6 +65,7 @@ export const demoGames: Game[] = [
     lastPlayed: now - 2 * day,
     favorite: true,
     year: 2022,
+    configPath: "/home/pedrocamargo/.local/share/lutris/games/ashen-vale-1.yml",
   }),
   game(2, "Orbitfall", "linux", {
     playtimeSeconds: 12 * 3600,

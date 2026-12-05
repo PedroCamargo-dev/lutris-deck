@@ -492,6 +492,47 @@ fn game_change_only_touches_game_file() {
 }
 
 #[test]
+fn game_scope_writes_only_the_game_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_with_config(dir.path());
+    let game_file = dir.path().join("lutris/config/games/alpha.yml");
+    let system_file = dir.path().join("lutris/config/system.yml");
+    let runner_file = dir.path().join("lutris/config/runners/wine.yml");
+    std::fs::write(&game_file, "game:\n  exe: alpha.exe\n").unwrap();
+    std::fs::write(&system_file, "system:\n  gamemode: false\n").unwrap();
+    std::fs::write(&runner_file, "wine:\n  dxvk: true\n").unwrap();
+    write_game_db(dir.path(), Some(game_file.to_str().unwrap()));
+
+    let target = resolve_target(&paths, &ConfigScope::Game { game_id: 1 }).unwrap();
+    assert_eq!(target.path, std::fs::canonicalize(&game_file).unwrap());
+    let before_system = hash_of(&system_file);
+    let before_runner = hash_of(&runner_file);
+
+    apply_changes(
+        &target,
+        &[
+            change("game", "args", json!("--windowed")),
+            change("wine", "dxvk", json!(false)),
+            change("system", "gamemode", json!(true)),
+        ],
+        &hash_of(&target.path),
+        &dir.path().join("journal.jsonl"),
+        &dir.path().join("backups"),
+        || Ok(()),
+    )
+    .unwrap();
+
+    assert_eq!(hash_of(&system_file), before_system);
+    assert_eq!(hash_of(&runner_file), before_runner);
+    let saved: serde_yaml::Value =
+        serde_yaml::from_str(&std::fs::read_to_string(&target.path).unwrap()).unwrap();
+    assert_eq!(saved["game"]["exe"], "alpha.exe");
+    assert_eq!(saved["game"]["args"], "--windowed");
+    assert_eq!(saved["wine"]["dxvk"].as_bool(), Some(false));
+    assert_eq!(saved["system"]["gamemode"].as_bool(), Some(true));
+}
+
+#[test]
 fn apply_preserves_installer_metadata() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

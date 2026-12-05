@@ -850,6 +850,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (route !== "game") settingsReturnFocus.current = false;
     if (boot !== "ready") return;
     const timer = window.setTimeout(() => {
       if (route === "game") {
