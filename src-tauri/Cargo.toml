@@ -1,6 +1,6 @@
 [package]
 name = "lutris-deck"
-version = "0.1.0"
+version = "0.1.1"
 description = "Casca 10-foot para o Lutris, navegável por controle"
 authors = ["Pedro Camargo"]
 edition = "2024"
