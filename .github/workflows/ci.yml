@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    name: Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            patchelf \
+            pkg-config \
+            wget
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/lutris-core -> crates/lutris-core/target
+            src-tauri -> src-tauri/target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test lutris-core
+        run: cargo test --manifest-path crates/lutris-core/Cargo.toml --locked
+
+      - name: Test Tauri shell
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Build frontend and Tauri binary
+        run: pnpm tauri build --no-bundle
+
+  fedora:
+    name: Fedora 42 (container)
+    runs-on: ubuntu-24.04
+    container: fedora:42
+    steps:
+      - name: Bootstrap git for checkout
+        run: dnf install -y git
+
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies
+        run: |
+          dnf install -y \
+            ca-certificates \
+            curl \
+            file \
+            gcc \
+            gcc-c++ \
+            gtk3-devel \
+            libappindicator-gtk3-devel \
+            librsvg2-devel \
+            libxdo-devel \
+            make \
+            nodejs \
+            nodejs-npm \
+            openssl-devel \
+            patchelf \
+            pkgconf-pkg-config \
+            rpm-build \
+            wget
+
+      - name: Install pnpm
+        run: npm install --global pnpm@10
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/lutris-core -> crates/lutris-core/target
+            src-tauri -> src-tauri/target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test lutris-core
+        run: cargo test --manifest-path crates/lutris-core/Cargo.toml --locked
+
+      - name: Test Tauri shell
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Build frontend and Tauri binary
+        run: pnpm tauri build --no-bundle
