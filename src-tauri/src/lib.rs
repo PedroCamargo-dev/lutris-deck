@@ -216,6 +216,15 @@ fn get_session_stats(game_id: i64) -> Result<SessionStats> {
 }
 
 #[tauri::command]
+fn add_local_game(
+    state: State<'_, AppState>,
+    input: lutris_core::acquisition::NewGameInput,
+) -> Result<Game> {
+    let paths = state.paths.lock().unwrap().clone();
+    lutris_core::acquisition::add_local_game(&paths, &input)
+}
+
+#[tauri::command]
 fn set_cover(state: State<'_, AppState>, id: i64, source_path: String) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
     let game = Library::open(paths.clone())?.game(id)?;
@@ -799,6 +808,7 @@ pub fn run() {
             get_last_session,
             get_session_stats,
             set_cover,
+            add_local_game,
             igdb_status,
             save_igdb_credentials,
             fetch_igdb_cover,
