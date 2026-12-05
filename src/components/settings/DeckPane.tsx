@@ -94,7 +94,7 @@ export function DeckPane({
   }, [load]);
 
   const save = useCallback(
-    async (next: DeckSettings) => {
+    async (next: DeckSettings, successTitle?: string) => {
       const previous = settings;
       setSettings(next);
       setSaving(true);
@@ -102,7 +102,10 @@ export function DeckPane({
         const saved = await api.saveDeckSettings(next);
         setSettings(saved);
         onSaved(saved);
-        onToast({ tone: "success", title: "Ajuste do Deck salvo" });
+        onToast({
+          tone: "success",
+          title: successTitle ?? "Ajuste do Deck salvo",
+        });
       } catch (cause) {
         setSettings(previous);
         onToast({
@@ -122,24 +125,24 @@ export function DeckPane({
   const assign = useCallback(
     (action: keyof ControllerMap, physical: PhysicalButton) => {
       if (!settings) return;
+      const current = settings.controller[action];
+      if (physical === current) return;
       const owner = ACTION_ORDER.find(
         (key) =>
           key !== action && settings.controller[key] === physical,
       );
-      if (owner) {
-        onToast({
-          tone: "danger",
-          title: `Esse botão já está mapeado para ${ACTION_LABELS[owner]}`,
-        });
-        return;
-      }
-      const next: DeckSettings = {
-        ...settings,
-        controller: { ...settings.controller, [action]: physical },
+      const controller: ControllerMap = {
+        ...settings.controller,
+        [action]: physical,
       };
-      void save(next);
+      if (owner) controller[owner] = current;
+      const next: DeckSettings = { ...settings, controller };
+      void save(
+        next,
+        owner ? `Trocado com ${ACTION_LABELS[owner]}` : undefined,
+      );
     },
-    [onToast, save, settings],
+    [save, settings],
   );
 
   useEffect(() => {
