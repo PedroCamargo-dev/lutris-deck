@@ -216,8 +216,12 @@ fn get_session_stats(game_id: i64) -> Result<SessionStats> {
 }
 
 #[tauri::command]
-fn search_lutris_games(query: String) -> Result<Vec<lutris_core::acquisition::LutrisSearchResult>> {
-    lutris_core::acquisition::search_lutris(&query)
+async fn search_lutris_games(query: String) -> Result<Vec<lutris_core::acquisition::LutrisSearchResult>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        lutris_core::acquisition::search_lutris(&query)
+    })
+    .await
+    .map_err(|error| LutrisError::Config(format!("busca do Lutris falhou: {error}")))?
 }
 
 #[tauri::command]
@@ -238,21 +242,29 @@ fn install_windows_exe(
 }
 
 #[tauri::command]
-fn import_roms(
+async fn import_roms(
     state: State<'_, AppState>,
     directory: String,
 ) -> Result<Vec<lutris_core::acquisition::RomImportResult>> {
     let paths = state.paths.lock().unwrap().clone();
-    lutris_core::acquisition::import_roms(&paths, std::path::Path::new(&directory))
+    tauri::async_runtime::spawn_blocking(move || {
+        lutris_core::acquisition::import_roms(&paths, std::path::Path::new(&directory))
+    })
+    .await
+    .map_err(|error| LutrisError::Config(format!("importação de ROMs falhou: {error}")))?
 }
 
 #[tauri::command]
-fn add_local_game(
+async fn add_local_game(
     state: State<'_, AppState>,
     input: lutris_core::acquisition::NewGameInput,
 ) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
-    lutris_core::acquisition::add_local_game(&paths, &input)
+    tauri::async_runtime::spawn_blocking(move || {
+        lutris_core::acquisition::add_local_game(&paths, &input)
+    })
+    .await
+    .map_err(|error| LutrisError::Config(format!("adição do jogo falhou: {error}")))?
 }
 
 #[tauri::command]

@@ -214,14 +214,18 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 
 
 
-## Marco 4 — instalação e runners
+## Marco 4 — adicionar jogos (concluído em 2026-12-05)
 
-- [ ] Cliente da API do lutris.net (busca, jogo, installers).
-- [ ] Fluxo de instalação com progresso e log.
-- [ ] Instaladores interativos → janela do Lutris + retomada.
-- [ ] Gerenciador de runners e versões de Wine/Proton.
-- [ ] Detecção de espaço, download, verificação e remoção segura.
-- [ ] “Abrir no Lutris” em cada ponto não coberto.
+- [x] Hub **Adicionar jogos** na Biblioteca com as cinco opções do Lutris.
+- [x] Busca no site do Lutris (API pública) e abertura do instalador.
+- [x] Instalador Windows `.exe` via YAML temporário + `lutris -i`.
+- [x] Script YAML local via `lutris -i`.
+- [x] Importação de ROMs por MD5 (TOSEC/No-Intro/Redump) usando os módulos do Lutris.
+- [x] Adicionar jogo local nativo (nome, runner, executável, diretório, args e prefixo Wine).
+- [x] Exceção controlada de escrita no `pga.db`: somente local/ROMs, Lutris fechado,
+      backup `0600`, helper Python do Lutris e restauração em erro.
+- [ ] Gerenciador de runners e versões de Wine/Proton (próximo passo).
+- [ ] Detecção de espaço, download, verificação e remoção segura (próximo passo).
 
 ## Marco 5 — polimento
 
@@ -235,7 +239,8 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.
-2. Nunca escrever no `pga.db` com o Lutris aberto (o Deck nunca escreve).
+2. O `pga.db` é somente leitura, exceto em **Adicionar local** e **Importar ROMs**:
+   essas ações exigem Lutris fechado, backup, helper do Lutris e rollback em erro.
 3. Não fingir suporte: o que não é coberto abre no Lutris.
 4. O adaptador é isolado da UI e testável com fixtures.
 5. Cada marco termina rodando de verdade, não só compilando.

@@ -265,10 +265,11 @@ pub fn add_local_game_with<T>(
     backup_dir: &Path,
     helper: impl FnOnce(&NewGameInput) -> Result<T>,
 ) -> Result<T> {
-    let slug = validate(input)?;
+    validate(input)?;
+    let before = snapshot_configs(paths);
     let result = with_pga_backup(paths, backup_dir, || helper(input));
     if result.is_err() {
-        cleanup_game_configs(paths, &slug);
+        cleanup_configs_after(paths, &before);
     }
     result
 }
@@ -348,7 +349,7 @@ fn run_rom_helper(paths: &LutrisPaths, directory: &Path) -> Result<Vec<RomImport
     })
 }
 
-fn validate(input: &NewGameInput) -> Result<String> {
+fn validate(input: &NewGameInput) -> Result<()> {
     let name = input.name.trim();
     if name.is_empty() {
         return Err(LutrisError::Config("informe o nome do jogo".into()));
@@ -387,7 +388,7 @@ fn validate(input: &NewGameInput) -> Result<String> {
             "não foi possível gerar o identificador do jogo".into(),
         ));
     }
-    Ok(slug)
+    Ok(())
 }
 
 fn slugify(name: &str) -> String {
@@ -458,20 +459,6 @@ fn sync_parent(path: &Path) -> Result<()> {
         fs::File::open(parent)?.sync_all()?;
     }
     Ok(())
-}
-
-fn cleanup_game_configs(paths: &LutrisPaths, slug: &str) {
-    let dir = paths.config_root().join("games");
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with(&format!("{slug}-")) && name.ends_with(".yml") {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
 }
 
 fn run_add_game_helper(paths: &LutrisPaths, input: &NewGameInput) -> Result<AddedGame> {

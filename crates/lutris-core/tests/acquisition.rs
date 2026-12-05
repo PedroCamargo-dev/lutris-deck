@@ -77,16 +77,37 @@ fn local_game_restores_db_and_removes_config_on_helper_error() {
         .as_ref()
         .unwrap()
         .join("teste-deck-123.yml");
-    std::fs::write(&config, "game: {}\n").unwrap();
 
     let result: Result<(), LutrisError> = add_local_game_with(&paths, &input, &backups, |_| {
         std::fs::write(&paths.db_path, b"mutated-db").unwrap();
+        std::fs::write(&config, "game: {}\n").unwrap();
         Err(LutrisError::Config("helper falhou".into()))
     });
 
     assert!(result.is_err());
     assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
     assert!(!config.exists());
+}
+
+#[test]
+fn local_game_does_not_remove_a_previous_config_on_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_at(dir.path());
+    let backups = dir.path().join("backups");
+    let input = input(dir.path());
+    let previous = paths
+        .games_dir
+        .as_ref()
+        .unwrap()
+        .join("teste-deck-old.yml");
+    std::fs::write(&previous, "game: {}\n").unwrap();
+
+    let result: Result<(), LutrisError> = add_local_game_with(&paths, &input, &backups, |_| {
+        Err(LutrisError::Config("helper falhou".into()))
+    });
+
+    assert!(result.is_err());
+    assert!(previous.exists());
 }
 
 #[test]

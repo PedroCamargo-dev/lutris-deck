@@ -12,7 +12,7 @@ por runner e por jogo) com diff, backup, journal e undo.
 
 ---
 
-## O que já funciona (Marcos 1, 2 e 3)
+## O que já funciona (Marcos 1 a 4)
 
 - **Leitura da biblioteca real** em `pga.db`, sempre em modo somente leitura.
 - **Detecção de caminhos** espelhando o Lutris 0.5.22:
@@ -125,12 +125,29 @@ O Guide fica fixo e não pode ser remapeado. O mapeamento vale na hora, sem
 reiniciar; o mapeamento por família (Xbox/PlayStation/Switch) continua
 automático.
 
+## Adicionar jogos (Marco 4)
+
+Na **Biblioteca → Adicionar**:
+
+| Fluxo | O que faz |
+|---|---|
+| Procurar no site do Lutris | Busca a API pública e abre `lutris:install/<slug>`. |
+| Windows `.exe` | Cria um YAML temporário e abre o instalador do Lutris. |
+| Script local | Executa um `.yml`/`.yaml` com `lutris -i`. |
+| Importar ROMs | Calcula MD5, consulta TOSEC/No-Intro/Redump e cria o jogo. |
+| Adicionar local | Formulário nativo (nome, runner, executável, diretório, args e prefixo). |
+
+**Importante:** “Importar ROMs” e “Adicionar local” escrevem no `pga.db` usando
+os módulos do próprio Lutris. Isso só acontece com o Lutris **fechado**, após
+backup em `~/.local/share/lutris-deck/backups/pga.db-*` (`0600`); se o helper
+falhar, o banco é restaurado. Os outros fluxos apenas delegam ao Lutris.
+
 ## O que ainda não existe (honesto)
 
-- Instalação pela API do lutris.net e gerenciador de runners (Marco 4).
+- Gerenciador de runners e versões de Wine/Proton (próximo marco).
 - Tema claro, i18n e sons (Marco 5).
-- Sincronizar o tempo jogado de volta no `pga.db`. O Deck **não escreve** no
-  banco; mostra o tempo que o Lutris já tem + o journal de sessões do Deck.
+- Sincronizar o tempo jogado de volta no `pga.db`. O Deck só escreve no banco
+  em “Adicionar local”/“Importar ROMs”; o playtime fica no journal de sessões.
 - Atalho global “segurar Guide” no Wayland. Exige portal GlobalShortcuts ou
   regra udev/`input`; fica para o Marco 5.
 - Instaladores interativos: o Deck entrega a janela ao Lutris e retoma depois.
