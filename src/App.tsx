@@ -851,6 +851,10 @@ export default function App() {
         handleGamepad({ kind: "button", button: "context" });
         return;
       }
+      if (event.key.toLowerCase() === "y") {
+        handleGamepad({ kind: "button", button: "secondary" });
+        return;
+      }
       if (event.key === "F10") {
         event.preventDefault();
         handleGamepad({ kind: "button", button: "menu" });

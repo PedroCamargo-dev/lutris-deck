@@ -4,14 +4,15 @@ Uma casca 10-foot para o Lutris: biblioteca, lançamento e diagnóstico em uma
 interface feita para sofá e controle. O **Lutris continua sendo o motor**; este
 app é só a camada visual e de controle.
 
-**Estado:** Marcos 1 e 2 funcionais. O app lê a biblioteca real, navega por
+**Estado:** Marcos 1, 2 e 3 funcionais. O app lê a biblioteca real, navega por
 controle (ou teclado), lança o jogo pelo script autocontido do Lutris, volta
 quando o processo termina e oferece tela do jogo, busca com teclado virtual,
-filtros e troca de capa.
+filtros, troca de capa e **edição segura das configurações** (`system.yml`,
+por runner e por jogo) com diff, backup, journal e undo.
 
 ---
 
-## O que já funciona (Marcos 1 e 2)
+## O que já funciona (Marcos 1, 2 e 3)
 
 - **Leitura da biblioteca real** em `pga.db`, sempre em modo somente leitura.
 - **Detecção de caminhos** espelhando o Lutris 0.5.22:
@@ -42,8 +43,7 @@ filtros e troca de capa.
   instalado, falha ao gerar script, jogo que sai com código diferente de zero.
 - **Tela do jogo** (A na Biblioteca ou “Detalhes” no destaque): hero, capa,
   runner, tempo do Lutris + tempo das sessões do Deck, última sessão, Jogar,
-  Trocar capa, Abrir no Lutris, Configurar (aviso do Marco 3) e Desinstalar no
-  Lutris.
+  Trocar capa, Abrir no Lutris, **Configurar** e Desinstalar no Lutris.
 - **Busca com teclado virtual** (Y na Biblioteca ou botão Buscar): D-pad navega,
   A digita, X apaga, Y espaço, B fecha; aceita acentos e teclado físico. Os
   resultados filtram ao vivo.
@@ -57,10 +57,78 @@ filtros e troca de capa.
 - **Tempo jogado** mostra o valor do Lutris e o total das sessões lançadas pelo
   Deck (`sessions.jsonl`).
 
+## Configuração (Marco 3)
+
+### Ajustes
+
+- **Sistema** (`system.yml`): opções globais do Lutris herdadas por todos os
+  jogos. O catálogo real é extraído do Lutris (39 opções), com rótulos em
+  pt-BR, valor efetivo, origem e ajuda.
+- **Runners** (`runners/<runner>.yml`): opções do runner selecionado e as
+  opções de jogo daquele runner, com os padrões por runner (por exemplo,
+  `disable_runtime` é diferente em Wine e PCSX2). Os chips listam os runners
+  instalados.
+- **Deck**: mapeamento dos botões do controle (com troca automática quando o
+  botão já está em uso; o Guide é fixo) e comportamento (confirmar antes de
+  desinstalar, reduzir movimento). Salva na hora, sem botão de confirmar.
+- **Configurar no jogo** (na tela do jogo): a mesma UI filtrada para o arquivo
+  do jogo. Editar uma opção de jogo, uma do runner e uma de sistema grava
+  **somente** `games/<config>.yml`; `system.yml` e `runners/<runner>.yml` são
+  lidos como camadas e nunca reescritos.
+
+### Diff, histórico e YAML bruto
+
+- O rascunho mostra quantas alterações existem e o botão **Revisar e salvar**
+  abre o diff (valor anterior → novo) antes de gravar.
+- Toda gravação cria um backup e uma entrada no journal. O toast oferece
+  **Desfazer** e o **Histórico** (Y) lista as gravações por arquivo, com o
+  botão de desfazer a última. O undo restaura os bytes exatos do estado
+  anterior.
+- **YAML bruto** abre o arquivo inteiro para chaves que o catálogo não conhece.
+  O hash do arquivo é conferido antes de salvar; se mudou por fora, o Deck
+  recusa com `config_stale` e oferece recarregar.
+
+> ⚠️ **Atenção:** feche o Lutris para editar. Com ele aberto, o Deck mostra o
+> banner de bloqueio, desabilita o Salvar e o backend recusa a gravação com
+> `lutris_running_config`.
+>
+> ⚠️ **Atenção:** o Lutris reescreve os YAMLs ao salvar as próprias opções;
+> comentários e formatação manual não sobrevivem. O Deck também normaliza o
+> YAML no caminho estruturado — use o YAML bruto quando precisar do texto
+> exato.
+>
+> ⚠️ **Atenção:** o `pga.db` é aberto somente para leitura e **nunca** é
+> escrito pelo Deck, nem para configuração nem para playtime.
+
+### Caminhos da configuração
+
+| O quê | Caminho |
+|---|---|
+| Journal de escritas | `~/.local/share/lutris-deck/config-journal.jsonl` (0600) |
+| Backups antes de gravar | `~/.local/share/lutris-deck/backups/config/` (0600) |
+| Ajustes do Deck | `~/.config/lutris-deck/settings.json` (0600) |
+| Cache do catálogo | `~/.cache/lutris-deck/lutris-schema.json` |
+
+### Controles em Ajustes
+
+| Ação | Controle | Teclado |
+|---|---|---|
+| Confirmar / editar | A / Cross | Enter |
+| Voltar / descartar | B / Circle | Esc |
+| Remover override | X / Square | X |
+| Histórico / secundário | Y / Triangle | Y |
+| Aba anterior / próxima | LB / RB | Q / E |
+| Rolar a página | LT / RT | Page Up / Page Down |
+| Abrir/fechar o Deck com jogo rodando | Segurar Guide (~1,2 s) | — |
+
+O Guide fica fixo e não pode ser remapeado. O mapeamento vale na hora, sem
+reiniciar; o mapeamento por família (Xbox/PlayStation/Switch) continua
+automático.
+
 ## O que ainda não existe (honesto)
 
 - Instalação pela API do lutris.net e gerenciador de runners (Marco 4).
-- Configurações do app, globais, por runner e por jogo (Marco 3).
+- Tema claro, i18n e sons (Marco 5).
 - Sincronizar o tempo jogado de volta no `pga.db`. O Deck **não escreve** no
   banco; mostra o tempo que o Lutris já tem + o journal de sessões do Deck.
 - Atalho global “segurar Guide” no Wayland. Exige portal GlobalShortcuts ou
@@ -172,16 +240,24 @@ UI não depende da Gamepad API do WebKitGTK.
 # Adaptador: banco fixture, YAML, herança, backup atômico, exit code real
 cargo test --manifest-path crates/lutris-core/Cargo.toml
 
+# Backend Tauri: ajustes do Deck, remap, permissões 0600
+cargo test --manifest-path src-tauri/Cargo.toml
+
 # UI: TypeScript + build de produção
 pnpm build
 ```
 
-Os testes do adaptador cobrem:
+Hoje são **81 testes** no `lutris-core` (1 ignorado de rede) e **6 no
+`src-tauri`**. Os testes do adaptador cobrem:
 
 - leitura de biblioteca com capas, favoritos e flags;
 - herança `system.yml` → `runners/<runner>.yml` → `games/<config>.yml`;
 - merge profundo de YAML;
 - escrita atômica com backup e restauração;
+- **um arquivo por gravação**: o fluxo de jogo só altera `games/<config>.yml`;
+- diff, journal `0600`, undo com bytes exatos e rollback se o journal falhar;
+- remoção de override e valor herdado;
+- recusa com `lutris_running_config`, `config_stale` e alvos fora das raízes;
 - script falso com saída `7` (o supervisor reporta o código real);
 - journal de sessões em JSONL;
 - fallback de `CONFIG_DIR` para `DATA_DIR` (igual ao Lutris);
@@ -202,7 +278,8 @@ Os testes do adaptador cobrem:
 ┌───────────────┴──────────────────────────────▼───────────────────┐
 │                    lutris-core (crate Rust)                      │
 │ paths · sqlite(ro) · yaml+backup+atômico · herança · processo    │
-│ runner mgr (Marco 4) · lutris.net (Marco 4) · journal/undo       │
+│ schema.py (catálogo) · settings (origem/diff/journal/undo)      │
+│ runner mgr (Marco 4) · lutris.net (Marco 4)                     │
 └───────▲────────────────────▲──────────────────────▲──────────────┘
         │                    │                      │
    pga.db (RO)      games/*.yml, system.yml     lutris CLI / jogo
@@ -235,16 +312,22 @@ confiável para detectar crash.
 ## Segurança e dados
 
 - `pga.db` é aberto com `SQLITE_OPEN_READ_ONLY` e `PRAGMA query_only=ON`.
-- Nenhuma escrita no banco do Lutris.
-- O escritor de YAML (`atomic_write_with_backup`) já existe e é testado:
-  valida o YAML antes de tocar no original, copia o backup, grava em arquivo
-  temporário no mesmo diretório, faz `fsync` e `rename` atômico.
+- **Nenhuma escrita no banco do Lutris**, nem para configuração nem para
+  playtime.
+- O escritor de YAML (`atomic_write_with_backup`) valida o YAML antes de tocar
+  no original, copia o backup, grava em arquivo temporário no mesmo diretório,
+  faz `fsync` e `rename` atômico.
+- Configuração: uma gravação altera **um** arquivo, com backup em
+  `~/.local/share/lutris-deck/backups/config/` (0600) e entrada em
+  `~/.local/share/lutris-deck/config-journal.jsonl` (0600). O undo restaura os
+  bytes exatos do backup.
+- Ajustes do Deck ficam em `~/.config/lutris-deck/settings.json` (0600).
 - Sessões ficam fora do Lutris, em `~/.local/share/lutris-deck/sessions.jsonl`.
-- Backups de configs futuras irão para `~/.local/share/lutris-deck/backups/`.
-- **Ambiente mínimo:** todo processo iniciado pelo Deck (jogo e CLI do Lutris)
-  recebe apenas a allowlist de sessão em `crates/lutris-core/src/env.rs`. O log
-  do `umu` não herda chaves de API do shell; há teste de regressão. Logs de jogo
-  e o journal são criados com permissão `0600`.
+- **Ambiente mínimo:** todo processo iniciado pelo Deck (jogo, CLI do Lutris e
+  o `python3` do catálogo) recebe apenas a allowlist de sessão em
+  `crates/lutris-core/src/env.rs`. O log do `umu` não herda chaves de API do
+  shell; há teste de regressão. Logs de jogo e o journal são criados com
+  permissão `0600`.
 - O primeiro teste real expôs variáveis do shell no log do `umu`; o log foi
   redigido, o spawn foi corrigido e o teste de vazamento foi adicionado.
 
@@ -267,15 +350,17 @@ Alvos configurados: **AppImage**, **deb** e **rpm**.
 ```
 lutris-deck/
 ├── crates/lutris-core/      # adaptador isolado + testes
-│   ├── src/{paths,db,cli,config,covers,env,launch,model,error}.rs
-│   └── tests/adapter.rs
+│   ├── src/{paths,db,cli,config,settings,schema,env,launch,model,error}.rs
+│   ├── src/schema.py        # catálogo de opções do Lutris (JSON)
+│   └── tests/{adapter,settings,schema}.rs
 ├── src/                     # React + TS
 │   ├── components/          # TopBar, Hero, Grid, painel, overlay...
-│   ├── screens/             # Library, System
-│   ├── lib/                 # api, focus, gamepad, format, demo
+│   ├── components/settings/ # ConfigPane, OptionRow, RawEditor, History...
+│   ├── screens/             # Library, Settings, System
+│   ├── lib/                 # api, focus, gamepad, settings-draft, demo
 │   └── styles/              # tokens, base, app
 ├── src-tauri/               # comandos Tauri + gilrs + supervisão
-│   ├── src/{lib,gamepad}.rs
+│   ├── src/{lib,gamepad,deck_settings}.rs
 │   └── tauri.conf.json
 ├── docs/DESIGN.md
 ├── docs/PLAN.md
@@ -284,7 +369,6 @@ lutris-deck/
 
 ## Próximos marcos
 
-3. Configurações do app, globais, por runner e por jogo, com backup e undo.
 4. Instalação pela API do lutris.net + gerenciador de runners/versões de Wine.
 5. Polimento: sons, temas, modo sessão no login manager, atalho Guide (se o
    ambiente permitir), pré-visualização de capa e filtro por gênero.

@@ -1729,7 +1729,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 22px 0 56px;
+  padding: 22px 0 16px;
+  /* O SaveBar é sticky no fim do fluxo: `padding-bottom` aqui deslocaria a
+     barra para cima e ela cobriria conteúdo. `scroll-padding` mantém a barra
+     no rodapé e ainda garante que o foco role o último item para fora dela. */
+  scroll-padding-bottom: 96px;
 }
 
 .settings__placeholder {
@@ -3438,7 +3442,7 @@
 
 @media (max-width: 680px) {
   .settings__body {
-    padding-bottom: 96px;
+    scroll-padding-bottom: 112px;
   }
 
   .savebar {
@@ -3564,6 +3568,7 @@
   width: min(480px, 96vw);
   height: 100%;
   max-height: none;
+  overflow: hidden;
   border-top: 0;
   border-right: 0;
   border-bottom: 0;
@@ -3584,6 +3589,12 @@
 .history-entry {
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
+}
+
+.history-entry[data-focusable]:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 .history-entry:last-child {
@@ -3721,5 +3732,126 @@
 
   .modal-overlay--drawer .modal-panel {
     width: 100vw;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Ajustes: responsivo e foco (Marco 3, polimento)
+   ───────────────────────────────────────────────────────────── */
+
+/* Foco de teclado/controle sempre visível. O `:focus` de base.css continua
+   valendo; este reforça o alvo e nunca remove o outline existente. */
+:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+}
+
+.settings > *,
+.settings__titles,
+.settings__actions,
+.settings-tabs-wrap,
+.option-row__text,
+.option-row__control {
+  min-width: 0;
+}
+
+/* Abas rolam na horizontal em telas estreitas, sem barra visível. */
+.settings-tabs {
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Cabeçalho em coluna: ações quebram em linha abaixo do título. */
+@media (max-width: 900px) {
+  .settings__head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .settings__titles {
+    flex: none;
+  }
+
+  .settings__actions {
+    margin-left: 0;
+  }
+}
+
+/* OptionRow: texto em cima, controle embaixo; remover no canto. */
+@media (max-width: 760px) {
+  .option-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "text remove"
+      "control control";
+    align-items: start;
+    gap: 10px 12px;
+  }
+
+  .option-row__text {
+    grid-area: text;
+  }
+
+  .option-row__control {
+    grid-area: control;
+    justify-self: stretch;
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .option-row__remove {
+    grid-area: remove;
+    align-self: start;
+    justify-self: end;
+  }
+
+  .option-value {
+    max-width: 100%;
+  }
+}
+
+/* Telas muito pequenas: alvos de 48 px e espaço para o SaveBar sticky. */
+@media (max-width: 480px) {
+  .settings {
+    padding: 0 16px;
+  }
+
+  .settings__body {
+    scroll-padding-bottom: 140px;
+  }
+
+  .settings-tab,
+  .settings__runner-chip,
+  .option-toggle,
+  .option-value,
+  .option-row__remove,
+  .btn--icon {
+    min-height: 48px;
+  }
+
+  .option-row__help {
+    font-size: 0.82rem;
+  }
+
+  .option-value {
+    max-width: 100%;
+  }
+
+  .savebar {
+    border-radius: 10px;
+    padding: 10px 12px;
   }
 }

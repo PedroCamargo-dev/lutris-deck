@@ -90,6 +90,10 @@ capas frias sem competir com elas.
 - **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
   rola por conta própria; o cabeçalho fica.
 - **Sistema:** grid de seções com fatos e paths; botões de recarregar/abrir.
+- **Ajustes:** cabeçalho com caminho e ações, abas (Sistema/Runners/Deck ou
+  Jogo/Runner/Sistema), lista de opções com origem e o SaveBar sticky. O corpo
+  é o único que rola; em telas estreitas as abas rolam na horizontal e as
+  opções empilham texto/controle.
 - **Tela do jogo:** banner como luz ambiente desfocada da capa (banner largo
   de verdade entra nítido), capa nítida à esquerda, título e ações; abaixo,
   “Tempo jogado” (Lutris + Deck) e “Ações” (pasta, capa, configurar,
@@ -107,8 +111,8 @@ capas frias sem competir com elas.
   depende de todos os cards estarem no DOM; a linha focada é sempre montada.
 - **Lançamento por script autocontido** (`lutris -b`) e supervisão do processo
   real. Isso permite esconder a janela, soltar o controle e medir a sessão.
-- **Nenhuma escrita no `pga.db`.** O escritor de YAML atômico com backup já está
-  implementado e testado para o Marco 3.
+- **Nenhuma escrita no `pga.db`.** O escritor de YAML atômico com backup,
+  journal e undo é o único caminho de gravação; cada save altera um arquivo.
 - **Ambiente mínimo:** jogo e CLI do Lutris recebem só a allowlist de sessão;
   logs e journal são `0600`. O primeiro teste real expôs chaves do shell no log
   do `umu` e isso foi corrigido com teste de regressão.
@@ -127,6 +131,53 @@ capas frias sem competir com elas.
   journal do Deck. Nada é somado silenciosamente nem escrito no banco.
 - **Busca com teclado** usa ref para digitação, porque vários eventos no mesmo
   tick não podem perder caracteres por closure antigo.
+
+## Configuração — regras visuais (Marco 3)
+
+### Selos de origem
+
+O valor efetivo de uma opção sempre mostra **de onde ele veio**. A origem é uma
+informação, não decoração: é o que permite entender por que um jogo tem um
+valor diferente do global.
+
+| Selo | Significado | Tratamento |
+|---|---|---|
+| **Jogo** | definido no `games/<config>.yml` | brasa (acento) |
+| **Runner** | definido em `runners/<runner>.yml` | azul frio |
+| **Sistema** | definido no `system.yml` | verde |
+| **Padrão** | default do catálogo do Lutris | neutro |
+| **Não definido** | sem valor resolvido | borda tracejada |
+
+- Precedência: **Jogo → Runner → Sistema → Padrão → Não definido**.
+- O texto pequeno **override** aparece quando o arquivo em edição define a
+  chave; é o que o X remove. Remover um override devolve o valor herdado da
+  camada de baixo.
+- A seção `game` nunca é herdada: só existe no arquivo do jogo.
+- `env` é mesclado **por chave** entre as camadas; `overrides` é um mapa
+  inteiro e vence a camada mais alta que o define.
+- A área “Avançadas” fica escondida por padrão; o catálogo real é a fonte dos
+  rótulos em pt-BR, da ajuda e dos defaults por runner.
+
+### SaveBar, diff e bloqueio
+
+- O SaveBar é **por arquivo**: o rascunho de `system.yml` não se mistura com o
+  do runner ou do jogo. Ele mostra a contagem e “Descartar”/“Revisar e salvar”.
+- “Revisar e salvar” abre o diff `valor anterior → novo`; o backend só grava
+  quando o hash esperado confere.
+- **Lutris aberto:** banner de bloqueio no topo da lista, Salvar desabilitado
+  com o motivo e o backend recusando com `lutris_running_config`. O Deck não
+  grava com o Lutris rodando.
+- **Arquivo alterado por fora:** `config_stale`, modal de recarregar e nenhuma
+  sobrescrita. O YAML bruto segue a mesma regra de hash.
+- **YAML bruto:** aviso explícito de que comentários não sobrevivem à escrita
+  do Lutris; o undo restaura os bytes exatos do backup.
+
+### Escopo deste marco
+
+- Entram: Sistema, Runners, jogo, YAML bruto, diff, histórico/undo e os
+  ajustes do Deck (remapeamento + comportamento).
+- **Não entram:** tema claro/escuro, i18n e sons — ficam para o Marco 5. Não
+  há seletor de tema nem troca de idioma nesta tela.
 
 ## Riscos e limites
 
@@ -159,3 +210,20 @@ capas frias sem competir com elas.
 - Filtrar por runner/serviço e manter a preferência depois de reabrir.
 - Trocar a capa com backup e ver a nova arte sem cache antigo.
 - Não escrever no `pga.db`; desinstalar apenas abre o Lutris.
+
+## Critérios de sucesso do Marco 3
+
+- Ver as opções reais de Sistema e de um runner com rótulo em pt-BR, valor
+  efetivo e origem.
+- Editar um bool, revisar o diff, salvar e saber que backup + journal existem;
+  desfazer devolve os bytes anteriores.
+- Configurar um jogo alterando só `games/<config>.yml`, sem tocar em
+  `system.yml` ou no YAML do runner.
+- Remover um override com X e ver o valor herdado voltar.
+- Com o Lutris aberto, ver o bloqueio e não conseguir salvar; com o arquivo
+  alterado por fora, ver `config_stale` e recarregar.
+- Editar YAML bruto (inclusive chave fora do catálogo) e desfazer.
+- Remapear um botão do Deck e ver a mudança valer na hora; o Guide continua
+  fixo.
+- Nenhuma escrita no `pga.db` e nenhum backup/journal fora dos caminhos
+  documentados.

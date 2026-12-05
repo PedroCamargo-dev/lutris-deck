@@ -559,7 +559,7 @@ export const ConfigPane = forwardRef<
       {rawOpen && (
         <RawEditor
           scope={scope}
-          lutrisRunning={lutrisRunning}
+          blocked={blocked}
           onSaved={replaceView}
           onClose={() => setRawOpen(false)}
           onToast={onToast}
@@ -569,7 +569,7 @@ export const ConfigPane = forwardRef<
       {historyOpen && (
         <HistoryPanel
           scope={scope}
-          lutrisRunning={lutrisRunning}
+          blocked={blocked}
           undoDisabledReason={
             draft.size > 0 ? "Descarte o rascunho antes de desfazer." : undefined
           }

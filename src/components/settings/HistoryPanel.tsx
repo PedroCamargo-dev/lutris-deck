@@ -25,14 +25,14 @@ function changeLabel(change: JournalChange): string {
 
 export function HistoryPanel({
   scope,
-  lutrisRunning,
+  blocked,
   undoDisabledReason,
   onRestored,
   onClose,
   onToast,
 }: {
   scope: ConfigScope;
-  lutrisRunning: boolean;
+  blocked: boolean;
   undoDisabledReason?: string;
   onRestored: (view: ConfigView) => void;
   onClose: () => void;
@@ -96,7 +96,7 @@ export function HistoryPanel({
     (entry) => entry.kind !== "undo" && !undone.has(entry.id),
   );
 
-  const blockedReason = lutrisRunning
+  const blockedReason = blocked
     ? "Feche o Lutris para desfazer."
     : undoDisabledReason ?? (!canUndo ? "Nada para desfazer." : undefined);
 
@@ -187,9 +187,14 @@ export function HistoryPanel({
           )}
 
           {state === "ready" && ordered.length > 0 && (
-            <ol className="history-list">
+            <ol className="history-list" data-scroll-root>
               {ordered.map((entry) => (
-                <li className="history-entry" key={entry.id}>
+                <li
+                  className="history-entry"
+                  key={entry.id}
+                  data-focusable
+                  tabIndex={-1}
+                >
                   <div className="history-entry__head">
                     <span className={`history-entry__kind history-entry__kind--${entry.kind}`}>
                       {KIND_LABEL[entry.kind] ?? entry.kind}

@@ -32,13 +32,13 @@ function shortHash(hash: string): string {
 
 export function RawEditor({
   scope,
-  lutrisRunning,
+  blocked,
   onSaved,
   onClose,
   onToast,
 }: {
   scope: ConfigScope;
-  lutrisRunning: boolean;
+  blocked: boolean;
   onSaved: (view: ConfigView) => void;
   onClose: () => void;
   onToast: (toast: Omit<ToastMessage, "id">) => void;
@@ -113,11 +113,26 @@ export function RawEditor({
                 onToast({ tone: "info", title: "YAML bruto restaurado" });
               })
               .catch((cause) => {
-                onToast({
-                  tone: "danger",
-                  title: "Não foi possível desfazer",
-                  detail: errorText(cause),
-                });
+                const code = (cause as { code?: string })?.code;
+                if (code === "config_stale") {
+                  onToast({
+                    tone: "danger",
+                    title: "O arquivo mudou depois",
+                    detail: "Desfaça manualmente pelo YAML bruto.",
+                  });
+                } else if (code === "lutris_running_config") {
+                  onToast({
+                    tone: "danger",
+                    title: "Feche o Lutris",
+                    detail: "O Lutris está aberto; feche-o para desfazer.",
+                  });
+                } else {
+                  onToast({
+                    tone: "danger",
+                    title: "Não foi possível desfazer",
+                    detail: errorText(cause),
+                  });
+                }
               });
           },
         },
@@ -138,7 +153,7 @@ export function RawEditor({
 
   const lineCount = text.split("\n").length;
   const diff = raw ? countLineChanges(raw.text, text) : { added: 0, removed: 0 };
-  const canSave = state === "ready" && !saving && !lutrisRunning && !stale;
+  const canSave = state === "ready" && !saving && !blocked && !stale;
 
   return (
     <div
@@ -167,7 +182,7 @@ export function RawEditor({
           </p>
         </header>
 
-        {lutrisRunning && (
+        {blocked && (
           <div className="notice notice--warning" role="status">
             O Lutris está aberto. Feche-o para salvar o YAML bruto.
           </div>
@@ -213,6 +228,7 @@ export function RawEditor({
               spellCheck={false}
               value={text}
               aria-label="Conteúdo do YAML"
+              data-focusable
               onChange={(event) => setText(event.target.value)}
             />
             <div className="raw-editor__footer">
@@ -224,6 +240,9 @@ export function RawEditor({
                 <span className="raw-editor__removed">−{diff.removed}</span>
               </span>
             </div>
+            <p className="modal-hint">
+              Dica: com o campo em foco, Page Up/Down rola o YAML.
+            </p>
           </>
         )}
 
