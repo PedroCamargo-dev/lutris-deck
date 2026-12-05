@@ -153,11 +153,16 @@ impl Library {
                 if path.is_absolute() {
                     path
                 } else {
-                    self.paths
-                        .config_dir
+                    let games = self
+                        .paths
+                        .games_dir
                         .clone()
-                        .unwrap_or_else(|| self.paths.data_dir.clone())
-                        .join(path)
+                        .unwrap_or_else(|| self.paths.config_root().join("games"));
+                    if path.extension().is_some() {
+                        games.join(path)
+                    } else {
+                        games.join(format!("{value}.yml"))
+                    }
                 }
             })
             .filter(|path| path.exists())
@@ -186,20 +191,30 @@ impl Library {
     }
 
     /// O `configpath` do banco às vezes vem vazio. Nesse caso procuramos o
-    /// arquivo que o Lutris gerou (`<slug>-<timestamp>.yml`).
+    /// arquivo que o Lutris gerou (`<slug>-<timestamp>.yml`), exigindo que o
+    /// sufixo seja numérico. Só um prefixo simples aceitaria
+    /// `god-of-war-iii-...` para o slug `god-of-war` e abriria o YAML errado.
     fn find_config(&self, slug: &str) -> Option<PathBuf> {
         let dir = self.paths.games_dir.as_ref()?;
+        let prefix = format!("{slug}-");
         let entries = std::fs::read_dir(dir).ok()?;
         entries
             .flatten()
-            .map(|entry| entry.path())
-            .find(|path| {
-                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                    return false;
-                };
-                name.ends_with(".yml")
-                    && (name.starts_with(&format!("{slug}-")) || name.starts_with(slug))
+            .filter_map(|entry| {
+                let path = entry.path();
+                let name = path.file_name().and_then(|n| n.to_str())?;
+                let rest = name.strip_prefix(&prefix)?.strip_suffix(".yml")?;
+                if rest.is_empty() || !rest.chars().all(|character| character.is_ascii_digit()) {
+                    return None;
+                }
+                let modified = entry
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok()?;
+                Some((modified, path))
             })
+            .max_by_key(|(modified, _)| *modified)
+            .map(|(_, path)| path)
     }
 }
 

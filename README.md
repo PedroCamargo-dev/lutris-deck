@@ -142,6 +142,9 @@ os módulos do próprio Lutris. Isso só acontece com o Lutris **fechado**, apó
 backup em `~/.local/share/lutris-deck/backups/pga.db-*` (`0600`); se o helper
 falhar, o banco é restaurado. Os outros fluxos apenas delegam ao Lutris.
 
+Cada ação aparece no painel **Atividade** do hub, com sucesso ou erro. Para
+acompanhar um instalador em andamento, use **Abrir log do Lutris**.
+
 ## O que ainda não existe (honesto)
 
 - Gerenciador de runners e versões de Wine/Proton (próximo marco).

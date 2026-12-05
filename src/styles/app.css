@@ -4045,3 +4045,85 @@
     grid-template-columns: 40px minmax(0, 1fr) 20px;
   }
 }
+
+.addgames__activity {
+  flex: none;
+  max-height: 190px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--ink-850);
+}
+
+.addgames__activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.addgames__activity-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.addgames__activity-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  display: grid;
+  gap: 5px;
+  min-height: 0;
+}
+
+.addgames__activity-item {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 2px 10px;
+  font-size: 0.8rem;
+  color: var(--paper-dim);
+}
+
+.addgames__activity-item time {
+  grid-row: span 2;
+  color: var(--paper-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.addgames__activity-item strong {
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.addgames__activity-item code {
+  overflow-wrap: anywhere;
+  color: var(--paper-dim);
+}
+
+.addgames__activity-item.is-success strong {
+  color: #8fe0a4;
+}
+
+.addgames__activity-item.is-danger strong {
+  color: #ff8e8e;
+}
+
+.addgames__success {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(143, 224, 164, 0.4);
+  border-radius: 10px;
+  background: rgba(143, 224, 164, 0.06);
+}
+
+.addgames__success code,
+.addgames__success small {
+  color: var(--paper-dim);
+  overflow-wrap: anywhere;
+}

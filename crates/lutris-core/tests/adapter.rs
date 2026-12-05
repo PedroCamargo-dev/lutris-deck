@@ -394,3 +394,42 @@ fn generated_script_is_not_executed_when_missing() {
     let err = spawn_script(&dir.path().join("missing.sh"), &dir.path().join("log")).unwrap_err();
     assert!(err.to_string().contains("script não existe"));
 }
+
+#[test]
+fn configpath_resolves_exact_game_config_not_a_longer_slug_prefix() {
+    let (_dir, paths) = build_fixture();
+    let db = Connection::open(&paths.db_path).unwrap();
+    db.execute(
+        "INSERT INTO games (id, name, slug, runner, installed, configpath) VALUES (4, 'Alpha Special', 'alpha-special', 'wine', 1, 'alpha-special-999')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO games (id, name, slug, runner, installed, configpath) VALUES (5, 'God of War', 'god-of-war', 'wine', 1, NULL)",
+        [],
+    )
+    .unwrap();
+    drop(db);
+
+    let games = paths.games_dir.clone().unwrap();
+    fs::write(games.join("alpha-special-999.yml"), "game: {}\n").unwrap();
+    fs::write(games.join("god-of-war-200.yml"), "game: {}\n").unwrap();
+    fs::write(games.join("god-of-war-iii-199.yml"), "game: {}\n").unwrap();
+
+    let library = Library::open(paths.clone()).unwrap();
+    let alpha = games.join("alpha-123.yml");
+    assert_eq!(
+        library.game(1).unwrap().config_path.as_deref(),
+        Some(alpha.to_string_lossy().as_ref())
+    );
+    let god = games.join("god-of-war-200.yml");
+    assert_eq!(
+        library.game(5).unwrap().config_path.as_deref(),
+        Some(god.to_string_lossy().as_ref())
+    );
+    let special = games.join("alpha-special-999.yml");
+    assert_eq!(
+        library.game(4).unwrap().config_path.as_deref(),
+        Some(special.to_string_lossy().as_ref())
+    );
+}

@@ -216,6 +216,30 @@ fn get_session_stats(game_id: i64) -> Result<SessionStats> {
 }
 
 #[tauri::command]
+fn open_lutris_log() -> Result<()> {
+    let mut candidates = Vec::new();
+    if let Some(cache) = dirs::cache_dir() {
+        candidates.push(cache.join("lutris/lutris.log"));
+    }
+    if let Some(data) = dirs::data_dir() {
+        candidates.push(data.join("lutris/lutris.log"));
+    }
+    let Some(path) = candidates.into_iter().find(|path| path.is_file()) else {
+        return Err(LutrisError::Config(
+            "log do Lutris não encontrado; abra o Lutris uma vez para criá-lo".into(),
+        ));
+    };
+    std::process::Command::new("xdg-open")
+        .arg(&path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| LutrisError::Process(format!("não foi possível abrir o log: {error}")))
+}
+
+#[tauri::command]
 async fn search_lutris_games(query: String) -> Result<Vec<lutris_core::acquisition::LutrisSearchResult>> {
     tauri::async_runtime::spawn_blocking(move || {
         lutris_core::acquisition::search_lutris(&query)
@@ -862,6 +886,7 @@ pub fn run() {
             hide_deck,
             open_in_lutris,
             open_installer,
+            open_lutris_log,
             search_lutris_games,
             install_script,
             install_windows_exe,

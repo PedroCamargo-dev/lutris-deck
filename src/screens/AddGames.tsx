@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
 import { api } from "../lib/api";
 import { errorText } from "../lib/errors";
 import type {
+  Game,
   LutrisSearchResult,
   RomImportResult,
   ToastMessage,
@@ -22,6 +23,30 @@ import type {
 import { TextPrompt } from "../components/settings/TextPrompt";
 
 type View = "hub" | "site" | "windows" | "script" | "roms" | "local";
+
+type ActivityTone = "info" | "success" | "danger";
+
+type ActivityEntry = {
+  id: number;
+  at: number;
+  tone: ActivityTone;
+  title: string;
+  detail?: string;
+};
+
+type Log = (tone: ActivityTone, title: string, detail?: string) => void;
+
+const ACTIVITY_KEY = "lutris-deck.addgames.activity";
+
+function loadActivity(): ActivityEntry[] {
+  try {
+    const raw = localStorage.getItem(ACTIVITY_KEY);
+    if (!raw) return [];
+    return (JSON.parse(raw) as ActivityEntry[]).slice(-50);
+  } catch {
+    return [];
+  }
+}
 
 type Prompt = {
   title: string;
@@ -51,6 +76,22 @@ export function AddGamesScreen({
 }) {
   const [view, setView] = useState<View>("hub");
   const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [activity, setActivity] = useState<ActivityEntry[]>(loadActivity);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activity.slice(-50)));
+    } catch {
+      /* sem armazenamento persistente; a sessão atual continua funcionando */
+    }
+  }, [activity]);
+
+  const log = useCallback<Log>((tone, title, detail) => {
+    setActivity((current) => [
+      ...current.slice(-49),
+      { id: Date.now() + Math.random(), at: Date.now(), tone, title, detail },
+    ]);
+  }, []);
 
   const openPrompt = useCallback((next: Prompt) => setPrompt(next), []);
 
@@ -129,6 +170,7 @@ export function AddGamesScreen({
           <SiteSearch
             onToast={onToast}
             onPrompt={openPrompt}
+            onLog={log}
             onBack={() => setView("hub")}
           />
         )}
@@ -136,18 +178,21 @@ export function AddGamesScreen({
           <WindowsForm
             onToast={onToast}
             onPrompt={openPrompt}
+            onLog={log}
             onBack={() => setView("hub")}
           />
         )}
         {view === "script" && (
           <ScriptForm
             onToast={onToast}
+            onLog={log}
             onBack={() => setView("hub")}
           />
         )}
         {view === "roms" && (
           <RomImport
             onToast={onToast}
+            onLog={log}
             onLibraryChanged={onLibraryChanged}
             onBack={() => setView("hub")}
           />
@@ -156,11 +201,14 @@ export function AddGamesScreen({
           <LocalGameForm
             onToast={onToast}
             onPrompt={openPrompt}
+            onLog={log}
             onLibraryChanged={onLibraryChanged}
             onBack={() => setView("hub")}
           />
         )}
       </div>
+
+      <ActivityLog entries={activity} onToast={onToast} />
 
       {prompt && (
         <TextPrompt
@@ -174,6 +222,57 @@ export function AddGamesScreen({
           }}
           onCancel={() => setPrompt(null)}
         />
+      )}
+    </section>
+  );
+}
+
+function ActivityLog({
+  entries,
+  onToast,
+}: {
+  entries: ActivityEntry[];
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
+}) {
+  return (
+    <section className="addgames__activity" aria-label="Atividade de adicionar jogos">
+      <div className="addgames__activity-head">
+        <h2>Atividade</h2>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          data-focusable
+          onClick={() => {
+            api.openLutrisLog().catch((cause) =>
+              onToast({
+                tone: "danger",
+                title: "Log do Lutris indisponível",
+                detail: errorText(cause),
+              }),
+            );
+          }}
+        >
+          Abrir log do Lutris
+        </button>
+      </div>
+      {entries.length === 0 ? (
+        <p className="addgames__hint">
+          As ações desta tela aparecem aqui. Para o progresso de um instalador,
+          abra o log do Lutris.
+        </p>
+      ) : (
+        <ol className="addgames__activity-list">
+          {entries
+            .slice()
+            .reverse()
+            .map((entry) => (
+              <li key={entry.id} className={`addgames__activity-item is-${entry.tone}`}>
+                <time>{new Date(entry.at).toLocaleTimeString("pt-BR")}</time>
+                <strong>{entry.title}</strong>
+                {entry.detail && <code>{entry.detail}</code>}
+              </li>
+            ))}
+        </ol>
       )}
     </section>
   );
@@ -205,10 +304,12 @@ function AddRow({
 function SiteSearch({
   onToast,
   onPrompt,
+  onLog,
   onBack,
 }: {
   onToast: (toast: Omit<ToastMessage, "id">) => void;
   onPrompt: (prompt: Prompt) => void;
+  onLog: Log;
   onBack: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -225,9 +326,13 @@ function SiteSearch({
     setBusy(true);
     setError("");
     try {
-      setResults(await api.searchLutrisGames(term));
+      const found = await api.searchLutrisGames(term);
+      setResults(found);
+      onLog("info", "Busca no Lutris", `${found.length} resultado(s) para "${term}".`);
     } catch (cause) {
-      setError(errorText(cause));
+      const detail = errorText(cause);
+      setError(detail);
+      onLog("danger", "Busca no Lutris falhou", detail);
     } finally {
       setBusy(false);
     }
@@ -236,12 +341,18 @@ function SiteSearch({
   const install = async (game: LutrisSearchResult) => {
     try {
       await api.openInstaller(game.slug);
+      onLog(
+        "info",
+        "Instalador aberto no Lutris",
+        `${game.name} (${game.slug}); acompanhe no log do Lutris.`,
+      );
       onToast({
         tone: "info",
         title: "Instalador aberto no Lutris",
         detail: "Conclua a instalação e volte ao Deck.",
       });
     } catch (cause) {
+      onLog("danger", "Instalador não abriu", errorText(cause));
       onToast({
         tone: "danger",
         title: "Não foi possível abrir o instalador",
@@ -300,10 +411,12 @@ function SiteSearch({
 function WindowsForm({
   onToast,
   onPrompt,
+  onLog,
   onBack,
 }: {
   onToast: (toast: Omit<ToastMessage, "id">) => void;
   onPrompt: (prompt: Prompt) => void;
+  onLog: Log;
   onBack: () => void;
 }) {
   const [name, setName] = useState("");
@@ -325,12 +438,14 @@ function WindowsForm({
         preset,
         locale,
       });
+      onLog("info", "Instalador Windows aberto", `${name} · ${preset} · ${locale}`);
       onToast({
         tone: "info",
         title: "Instalador do Windows aberto",
         detail: "Escolha o .exe e conclua no Lutris.",
       });
     } catch (cause) {
+      onLog("danger", "Instalador Windows falhou", errorText(cause));
       onToast({
         tone: "danger",
         title: "Não foi possível abrir o instalador",
@@ -391,9 +506,11 @@ function WindowsForm({
 
 function ScriptForm({
   onToast,
+  onLog,
   onBack,
 }: {
   onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onLog: Log;
   onBack: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -404,12 +521,14 @@ function ScriptForm({
     setBusy(true);
     try {
       await api.installScript(path);
+      onLog("info", "Script aberto no Lutris", path);
       onToast({
         tone: "info",
         title: "Instalador aberto no Lutris",
         detail: "Conclua a instalação e volte ao Deck.",
       });
     } catch (cause) {
+      onLog("danger", "Script não abriu", `${path}: ${errorText(cause)}`);
       onToast({
         tone: "danger",
         title: "Não foi possível abrir o script",
@@ -437,10 +556,12 @@ function ScriptForm({
 
 function RomImport({
   onToast,
+  onLog,
   onLibraryChanged,
   onBack,
 }: {
   onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onLog: Log;
   onLibraryChanged: () => void;
   onBack: () => void;
 }) {
@@ -457,6 +578,15 @@ function RomImport({
       const imported = await api.importRoms(path);
       setResults(imported);
       const ok = imported.filter((item) => !item.error).length;
+      onLog(
+        ok > 0 ? "success" : "info",
+        `Importação de ROMs: ${ok} de ${imported.length}`,
+        path,
+      );
+      imported
+        .filter((item) => item.error)
+        .slice(0, 5)
+        .forEach((item) => onLog("danger", "ROM não importada", `${item.file}: ${item.error}`));
       onToast({
         tone: ok > 0 ? "success" : "info",
         title: `${ok} ROM(s) importada(s)`,
@@ -464,6 +594,7 @@ function RomImport({
       });
       if (ok > 0) onLibraryChanged();
     } catch (cause) {
+      onLog("danger", "Importação de ROMs falhou", `${path}: ${errorText(cause)}`);
       onToast({
         tone: "danger",
         title: "Não foi possível importar as ROMs",
@@ -504,11 +635,13 @@ function RomImport({
 function LocalGameForm({
   onToast,
   onPrompt,
+  onLog,
   onLibraryChanged,
   onBack,
 }: {
   onToast: (toast: Omit<ToastMessage, "id">) => void;
   onPrompt: (prompt: Prompt) => void;
+  onLog: Log;
   onLibraryChanged: () => void;
   onBack: () => void;
 }) {
@@ -519,6 +652,7 @@ function LocalGameForm({
   const [args, setArgs] = useState("");
   const [prefix, setPrefix] = useState("");
   const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<Game | null>(null);
 
   const pick = async (kind: "executable" | "directory" | "prefix") => {
     const path = await api.pickPath(kind !== "executable");
@@ -546,14 +680,20 @@ function LocalGameForm({
         args: args || null,
         prefix: prefix || null,
       });
+      onLog(
+        "success",
+        "Jogo adicionado",
+        `${game.name} · id ${game.id} · ${game.configPath ?? "sem YAML"}`,
+      );
       onToast({
         tone: "success",
         title: `${game.name} adicionado`,
         detail: "A biblioteca foi atualizada.",
       });
+      setCreated(game);
       onLibraryChanged();
-      onBack();
     } catch (cause) {
+      onLog("danger", "Adicionar jogo falhou", errorText(cause));
       onToast({
         tone: "danger",
         title: "Não foi possível adicionar o jogo",
@@ -566,6 +706,13 @@ function LocalGameForm({
 
   return (
     <div className="addgames__form">
+      {created && (
+        <div className="addgames__success" role="status">
+          <strong>{created.name} foi adicionado à biblioteca.</strong>
+          <code>{created.configPath ?? "configuração sem arquivo YAML"}</code>
+          <small>O backup do banco está no log de atividade abaixo.</small>
+        </div>
+      )}
       <button
         type="button"
         className="btn btn--ghost"

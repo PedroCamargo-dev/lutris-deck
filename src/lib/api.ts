@@ -155,6 +155,11 @@ export const api = {
     return invoke<void>("open_installer", { slug });
   },
 
+  async openLutrisLog(): Promise<void> {
+    if (isDemo) return;
+    return invoke<void>("open_lutris_log");
+  },
+
   async searchLutrisGames(query: string): Promise<LutrisSearchResult[]> {
     if (isDemo) {
       await wait(120);
