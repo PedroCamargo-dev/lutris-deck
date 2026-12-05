@@ -3899,11 +3899,12 @@ export function DeckPane({
 - cada ação do mapa vira uma linha com `ACTION_LABELS`, o físico atual (`PHYSICAL_LABELS[settings.controller[action]]`), botão **Capturar** (`data-focusable`) e botão **Escolher na lista**.
 - **Capturar**: guarde `captureBaseline = physicalPress?.seq ?? 0` em um `useRef` e faça `setCapturing(action)`; **não** use o `physicalPress` que abriu o overlay (ele pertence ao A que ativou o botão e seria capturado por engano). Mostre um overlay `data-capture-modal` com `role="dialog"`, `aria-modal="true"` e “Pressione qualquer botão do controle (A/B, LB/RB, Start…).” com Cancelar (`data-modal-close`). Um `useEffect` observa `physicalPress?.seq`; se `capturing` e `physicalPress.seq > captureBaseline.current`, chama `assign(action, physicalPress.button)` e fecha a captura. Todos os botões físicos são capturáveis, inclusive `back`; para cancelar sem mapear, use o botão Cancelar (teclado/mouse) ou Esc.
 - Em `App.tsx`, **antes** do tratamento genérico de `[role="dialog"]` da Task 12, trate a captura: se `document.querySelector("[data-capture-modal]")` existir, deixe `nav` mover o foco e faça `return` para qualquer `message.kind === "button"`. O `physicalPress` já foi registrado no início de `handleGamepad`; sem esse `return`, o App clicaria no Cancelar focado e o botão pressionado nunca seria capturado.
-- **Escolher na lista**: `ChoiceModal` com as 10 opções de `PHYSICAL_LABELS` (valor = físico); conflito é validado no `assign`.
+- **Escolher na lista**: `ChoiceModal` com as 10 opções de `PHYSICAL_LABELS` (valor = físico); a atribuição é feita pelo `assign` com troca.
 - `assign(action, physical)`:
-  - ache outra ação com o mesmo físico; se existir, toast `danger` “Esse botão já está mapeado para {ACTION_LABELS[outra]}” e não salve;
-  - monte `next = { ...settings, controller: { ...settings.controller, [action]: physical } }`;
-  - `save(next)`.
+  - se o físico já é o atual de `action`, não faça nada;
+  - ache outra ação `owner` com o mesmo físico; se existir, **troque**: `next.controller[action] = physical` e `next.controller[owner] = settings.controller[action]`; toast de sucesso “Trocado com {ACTION_LABELS[owner]}”;
+  - senão, apenas `next.controller[action] = physical`;
+  - `save(next)`. A troca preserva a bijeção 10×10 e o `validate_settings` do backend nunca vê duplicata.
 - `save(next)`:
   ```tsx
   const previous = settings;
@@ -4037,7 +4038,7 @@ Expected: PASS.
 No app nativo:
 1. Ajustes → Deck; trocar **Confirmar** para Leste e **Voltar** para Sul; os hints da HintBar devem mudar na hora (A/B invertidos).
 2. Sem reiniciar, pressionar o botão físico novo de confirmar: a ação executa; o antigo não executa mais.
-3. Tentar mapear dois botões para a mesma ação: aparece a mensagem de conflito e o valor antigo permanece.
+3. Tentar atribuir a Confirmar o físico que já pertence a Voltar: os dois botões trocam de ação (Confirmar=Leste, Voltar=Sul), com toast “Trocado com Voltar”; a bijeção continua válida.
 4. Ativar “Reduzir movimento”: as transições somem; desativar volta.
 5. Com “Confirmar antes de desinstalar” ligado, **Desinstalar** abre o modal; cancelar não abre o Lutris. Desligar o toggle e repetir: abre direto.
 6. Fechar e reabrir o app: o mapeamento e o comportamento persistem em `~/.config/lutris-deck/settings.json` (0600).
