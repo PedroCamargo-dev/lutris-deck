@@ -85,6 +85,7 @@ jobs:
             gcc-c++ \
             gtk3-devel \
             javascriptcoregtk4.1-devel \
+            webkit2gtk4.1-devel \
             libappindicator-gtk3-devel \
             librsvg2-devel \
             libsoup3-devel \
