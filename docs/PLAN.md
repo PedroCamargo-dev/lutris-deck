@@ -113,19 +113,34 @@
 | Cache do catálogo | `~/.cache/lutris-deck/lutris-schema.json` |
 | Lock de escrita | `~/.cache/lutris-deck/config.lock` |
 
-### Smoke real (2026-12-04)
+### Smoke real (2026-12-04; janela nativa revalidada em 2026-12-05)
 
 Ambiente: Fedora, GNOME 51.1/Wayland, Lutris **0.5.22** nativo. O Lutris ficou
-fechado. Para não escrever no diretório real, a cópia isolada foi
-`/tmp/lutris-deck-smoke/lutris` (com `LUTRIS_DECK_DATA_DIR`,
-`LUTRIS_DECK_CONFIG_DIR` e `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME`
-apontando para `/tmp`). O `system.yml` real manteve o hash
-`c578b518…bbbed` antes e depois.
+fechado. A cópia isolada foi recriada em `/tmp/lutris-deck-smoke/lutris` com
+`LUTRIS_DECK_DATA_DIR` e `LUTRIS_DECK_CONFIG_DIR` apontando para ela e
+`XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` em `/tmp`. O
+`~/.local/share/lutris` real **não** foi escrito: `system.yml`
+(`c578b518…bbbed`) e os três YAMLs de jogo mantiveram os hashes iniciais.
+
+Comandos base (repetidos para cada janela):
+
+```bash
+export LUTRIS_DECK_DATA_DIR=/tmp/lutris-deck-smoke/lutris
+export LUTRIS_DECK_CONFIG_DIR=/tmp/lutris-deck-smoke/lutris
+export XDG_DATA_HOME=/tmp/lutris-deck-smoke/share
+export XDG_CONFIG_HOME=/tmp/lutris-deck-smoke/config
+export XDG_CACHE_HOME=/tmp/lutris-deck-smoke/cache
+GDK_BACKEND=x11 LUTRIS_DECK_FULLSCREEN=0 \
+  ./src-tauri/target/debug/lutris-deck
+sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
+  /tmp/lutris-deck-smoke/lutris/runners/wine.yml \
+  /tmp/lutris-deck-smoke/lutris/games/*.yml
+```
 
 **Passou**
 
-1. **Ajustes → Sistema** na janela nativa: opções reais com rótulos em pt-BR,
-   valor efetivo e origem; 39 opções; caminho isolado no cabeçalho.
+1. **Ajustes → Sistema** na janela nativa: 39 opções reais com rótulos em
+   pt-BR, valor efetivo e origem; caminho isolado no cabeçalho.
 2. **Ajustes → Runners → Wine**: 28 opções de runner e 6 de jogo; chips dos
    runners instalados (Linux, PCSX2, ppsspp, RPCS3, ShadPS4, Wine). O
    catálogo confirma `disable_runtime` padrão `false` no wine e `true` no
@@ -133,41 +148,64 @@ apontando para `/tmp`). O `system.yml` real manteve o hash
 3. **Bool → diff → salvar**: `disable_runtime` foi para `true`, o diff mostrou
    `Desligado → Ligado`, o save criou backup em `backups/config/` e entrada
    `apply` no journal; ambos `0600`.
-4. **Undo**: o harness do núcleo (mesma cópia real) desfez a gravação e o
-   arquivo voltou aos bytes anteriores exatos. O botão do toast é apenas para
-   ponteiro; pelo controle/teclado o caminho é **Y → Histórico**.
-5. **YAML bruto**: chave fora do catálogo adicionada, salva, relida e desfeita
-   com restauração exata pelo núcleo. O editor, o foco no textarea e a dica de
-   Page Up/Down foram verificados na UI.
-6. **Jogo → Configurar**: no jogo 2 (Ubisoft Connect/Wine) foram salvas uma
-   opção `game`, uma `wine` e uma `system` no mesmo arquivo. Por `sha256`, só
-   `games/ubisoft-connect-latest-1796183092.yml` mudou; `system.yml` e os
-   demais jogos ficaram intactos; `runners/wine.yml` continuou ausente.
-7. **Remover override com X**: um override de `system.gamemode` no arquivo do
-   jogo foi removido e o valor herdado de `system.yml` (`true`, origem
-   Sistema) voltou.
-8. **Lutris aberto**: com um processo de Lutris simulado, a janela nativa
+4. **YAML bruto (janela nativa)**: em Ajustes → Sistema → YAML bruto foi
+   adicionada a chave `native_smoke_key: 1` ao `system.yml` e salva. O toast
+   “YAML bruto salvo · backup e entrada no histórico criados” apareceu com
+   **Desfazer**; a view recarregou. `system.yml` passou de
+   `c578b518…bbbed` para `7a395f7f…347c9`. O undo por **Y → Histórico →
+   Desfazer última** devolveu exatamente `c578b518…bbbed`.
+5. **Jogo → Configurar (janela nativa)**: no jogo 2 (Ubisoft Connect/Wine),
+   com hashes antes de `system.yml` = `c578b518…bbbed` e
+   `runners/wine.yml` = `56450e7a…e8cd3`, foram editadas uma opção de cada
+   aba no mesmo rascunho:
+   `game.desktop_integration`, `wine.eac` e `system.reset_desktop`. O diff
+   listou as três; o save gravou **somente**
+   `games/ubisoft-connect-latest-1796183092.yml` (novo hash
+   `f44f9a71…87373`) com as seções `wine:` e `system:`. Os dois hashes
+   registrados **não mudaram**. O undo restaurou o estado anterior
+   (`b64a4e2e…d672d`).
+6. **Remover override com X (janela nativa)**: o override local
+   `wine.eac: false` foi removido com **X** no arquivo do jogo. O diff mostrou
+   `Desligado → herdado`; após salvar, a seção `wine:` vazia foi podada e a
+   linha voltou a **“Ligado herdado”** (origem Padrão), sem o X. Os hashes de
+   `system.yml` e `runners/wine.yml` seguiam `c578b518…bbbed` e
+   `56450e7a…e8cd3`.
+7. **Lutris aberto**: com um processo de Lutris simulado, a janela nativa
    mostrou o banner “O Lutris está aberto”, desabilitou o Salvar com “Feche o
    Lutris para salvar.” e o backend recusou com `lutris_running_config` sem
    alterar o arquivo.
-9. **Arquivo alterado por fora**: o núcleo recusou com `config_stale` e o
-   arquivo permaneceu como estava; a UI tem o modal de recarregar.
-10. **Deck**: remapear “Visualizar” para o botão Sul trocou com “Confirmar”
-    na hora (toast “Trocado com Confirmar”), sem reiniciar; “Reduzir
-    movimento” aplica `app--reduce-motion`; o switch de confirmação de
-    desinstalação está presente.
+8. **Arquivo alterado por fora (janela nativa)**: com um rascunho aberto no
+   jogo, o YAML alvo foi alterado por fora com
+   `printf '# alterado por fora do Deck\n' >> …` (hash
+   `b705aa06…3d06d`). Ao salvar, a janela mostrou o modal **“Arquivo
+   alterado — O arquivo mudou fora do Deck. Recarregue antes de salvar.”**.
+   O arquivo permaneceu com o comentário e sem a chave do rascunho (hash
+   inalterado); “Recarregar” recarregou a view sem sobrescrever.
+9. **Deck**: remapear “Visualizar” para o botão Sul trocou com “Confirmar”
+   na hora (toast “Trocado com Confirmar”), sem reiniciar; “Reduzir
+   movimento” aplica `app--reduce-motion`; o switch de confirmação de
+   desinstalação está presente.
+10. **CSS de valor longo**: em 390 px o `.option-value` empilhado calcula
+    `white-space: normal`, `overflow-wrap: anywhere` e `text-overflow: clip`;
+    em 1440 px continua `nowrap`/`ellipsis`. Nenhum scroll horizontal em
+    390/1024/1440.
 
 **Limites registrados**
 
-- Os fluxos de jogo, YAML bruto e `config_stale` foram provados no núcleo
-  contra a mesma cópia real e na UI em modo demonstração; a janela nativa foi
-  usada para sistema, runner, save/backup, bloqueio e remapeamento.
-- O “Desfazer” do toast não é focável (o toast é `data-focus-scope="off"`);
-  o caminho de controle/teclado é Y → Histórico.
+- O caminho **ponteiro** do “Desfazer” do toast não foi exercitado: o toast é
+  `data-focus-scope="off"` e só responde a ponteiro, e a injeção sintética de
+  ponteiro neste GNOME/Wayland não moveu o cursor (XTEST e mouse `uinput`
+  não chegaram à janela). O caminho de controle/teclado **Y → Histórico** foi
+  verificado três vezes.
 - O PCSX2 aparece como runner instalado, mas não tem jogo no `pga.db` da
   cópia; por isso não houve edição por jogo com PCSX2.
-- A janela nativa exige um teclado virtual (`uinput`) para automação neste
-  GNOME/Wayland; XTEST não entrega eventos ao XWayland.
+- A automação da janela nativa usou teclado virtual `uinput` e a janela foi
+  movida para uma área de trabalho vazia para manter o foco; XTEST não
+  entrega eventos ao XWayland nesta sessão.
+- Após um save global acidental no teste, `system.yml` da **cópia isolada**
+  foi restaurado a partir do arquivo real (hash `c578b518…bbbed`) antes da
+  prova limpa do fluxo de jogo. O arquivo real nunca foi tocado.
+
 
 
 ## Marco 4 — instalação e runners
