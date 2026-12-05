@@ -3824,6 +3824,12 @@
     overflow-wrap: anywhere;
     text-overflow: clip;
   }
+
+  .option-value__text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
 }
 
 /* Telas muito pequenas: alvos de 48 px e espaço para o SaveBar sticky. */
@@ -3851,6 +3857,12 @@
 
   .option-value {
     max-width: 100%;
+  }
+
+  .option-value__text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
   }
 
   .savebar {

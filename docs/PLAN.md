@@ -152,8 +152,11 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
    adicionada a chave `native_smoke_key: 1` ao `system.yml` e salva. O toast
    “YAML bruto salvo · backup e entrada no histórico criados” apareceu com
    **Desfazer**; a view recarregou. `system.yml` passou de
-   `c578b518…bbbed` para `7a395f7f…347c9`. O undo por **Y → Histórico →
-   Desfazer última** devolveu exatamente `c578b518…bbbed`.
+   `c578b5181022ea1d1f44eb1eaecba43500adba2f855ec3aca1e0f768a28bbbed` para
+   `7a395f7fc525e307e2d6beaa26a912d31241dfedf5ebdfa74f26f220d0f347c9`
+   (64 caracteres; confere com o `resultHash` do journal). O undo por
+   **Y → Histórico → Desfazer última** devolveu exatamente
+   `c578b5181022ea1d1f44eb1eaecba43500adba2f855ec3aca1e0f768a28bbbed`.
 5. **Jogo → Configurar (janela nativa)**: no jogo 2 (Ubisoft Connect/Wine),
    com hashes antes de `system.yml` = `c578b518…bbbed` e
    `runners/wine.yml` = `56450e7a…e8cd3`, foram editadas uma opção de cada
@@ -185,10 +188,13 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
    na hora (toast “Trocado com Confirmar”), sem reiniciar; “Reduzir
    movimento” aplica `app--reduce-motion`; o switch de confirmação de
    desinstalação está presente.
-10. **CSS de valor longo**: em 390 px o `.option-value` empilhado calcula
-    `white-space: normal`, `overflow-wrap: anywhere` e `text-overflow: clip`;
-    em 1440 px continua `nowrap`/`ellipsis`. Nenhum scroll horizontal em
-    390/1024/1440.
+10. **CSS de valor longo**: em 390 px o `.option-value__text` (o span do
+    texto, não só o botão pai) calcula `white-space: normal`,
+    `overflow-wrap: anywhere` e `text-overflow: clip`; com um valor longo de
+    38+ caracteres, `scrollWidth == clientWidth` (322 px) e a altura foi de
+    75 px (4 linhas de 18,75 px). Em 1440 px continua `nowrap`/`ellipsis`
+    (`scrollWidth 791 > clientWidth 321`, uma linha). Nenhum scroll horizontal
+    em 390/1024/1440.
 
 **Limites registrados**
 
