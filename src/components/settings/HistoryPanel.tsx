@@ -237,9 +237,9 @@ export function HistoryPanel({
                     </ul>
                   )}
 
-                  {(entry.created || entry.backup) && (
+                  {((entry.created && entry.kind !== "undo") || entry.backup) && (
                     <div className="history-entry__meta">
-                      {entry.created && (
+                      {entry.created && entry.kind !== "undo" && (
                         <span className="history-entry__tag">arquivo criado</span>
                       )}
                       {entry.backup && (

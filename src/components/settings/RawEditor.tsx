@@ -151,7 +151,7 @@ export function RawEditor({
     }
   };
 
-  const lineCount = text.split("\n").length;
+  const lineCount = text === "" ? 0 : text.split("\n").length;
   const diff = raw ? countLineChanges(raw.text, text) : { added: 0, removed: 0 };
   const canSave = state === "ready" && !saving && !blocked && !stale;
 

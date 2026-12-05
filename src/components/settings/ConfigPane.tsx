@@ -161,6 +161,7 @@ export const ConfigPane = forwardRef<
   const [historyOpen, setHistoryOpen] = useState(false);
   const [pendingRaw, setPendingRaw] = useState(false);
   const [rawGate, setRawGate] = useState(false);
+  const [reloadGate, setReloadGate] = useState(false);
 
   useEffect(() => {
     setBlockedByLutris(lutrisRunning);
@@ -202,6 +203,19 @@ export const ConfigPane = forwardRef<
 
   const openHistory = useCallback(() => setHistoryOpen(true), []);
 
+  // Recarregar com rascunho precisa de confirmação; sem rascunho o caminho
+  // continua sendo descartar (no-op) e ler o arquivo de novo.
+  const performReload = useCallback(() => {
+    discardDraft();
+    setReloadGate(false);
+    void load();
+  }, [discardDraft, load]);
+
+  const reload = useCallback(() => {
+    if (draft.size > 0) setReloadGate(true);
+    else performReload();
+  }, [draft.size, performReload]);
+
   useEffect(() => {
     onDirtyChange?.(draft.size > 0);
     // O callback pode mudar de identidade; o rascunho é o que interessa.
@@ -211,16 +225,13 @@ export const ConfigPane = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      reload: () => {
-        discardDraft();
-        void load();
-      },
+      reload,
       openRaw,
       openHistory,
       isDirty: () => draft.size > 0,
       discardDraft,
     }),
-    [discardDraft, draft, load, openHistory, openRaw],
+    [discardDraft, draft, openHistory, openRaw, reload],
   );
 
   const removeEntry = (entry: ConfigEntry) => {
@@ -576,6 +587,18 @@ export const ConfigPane = forwardRef<
           onRestored={replaceView}
           onClose={() => setHistoryOpen(false)}
           onToast={onToast}
+        />
+      )}
+
+      {reloadGate && (
+        <ConfirmModal
+          title="Descartar alterações e recarregar?"
+          message="Há alterações ainda não salvas. Recarregar agora descarta o rascunho."
+          confirmLabel="Descartar e recarregar"
+          cancelLabel="Cancelar"
+          tone="danger"
+          onConfirm={performReload}
+          onCancel={() => setReloadGate(false)}
         />
       )}
 

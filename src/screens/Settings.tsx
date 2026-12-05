@@ -11,6 +11,7 @@ import {
   FileCode2,
   FolderOpen,
   History,
+  RefreshCw,
 } from "lucide-react";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConfigPane } from "../components/settings/ConfigPane";
@@ -77,6 +78,9 @@ export const SettingsScreen = forwardRef<
   const [activeView, setActiveView] = useState<ConfigView | null>(null);
   const [dirtyCount, setDirtyCount] = useState(0);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [schemaReloadOpen, setSchemaReloadOpen] = useState(false);
+  const [schemaReloading, setSchemaReloading] = useState(false);
+  const [schemaEpoch, setSchemaEpoch] = useState(0);
 
   const paneRefs = useRef(new Map<string, ConfigPaneHandle>());
   const viewsRef = useRef(new Map<string, ConfigView>());
@@ -188,6 +192,29 @@ export const SettingsScreen = forwardRef<
     setDiscardOpen(false);
   }, []);
 
+  // Força uma nova extração do catálogo. O epoch remonta os panes para que
+  // todos leiam a view com o schema atualizado; um catálogo degradado
+  // transitório deixa de exigir reiniciar o app.
+  const reloadSchema = useCallback(async () => {
+    setSchemaReloading(true);
+    try {
+      const next = await api.configSchema(true);
+      setSchema(next);
+      setSchemaError(false);
+    } catch {
+      setSchema(null);
+      setSchemaError(true);
+    } finally {
+      setSchemaReloading(false);
+      setSchemaEpoch((value) => value + 1);
+    }
+  }, []);
+
+  const requestSchemaReload = useCallback(() => {
+    if (dirtyCount > 0) setSchemaReloadOpen(true);
+    else void reloadSchema();
+  }, [dirtyCount, reloadSchema]);
+
   const requestClose = useCallback(() => {
     if (dirtyCount === 0) {
       onBack();
@@ -269,6 +296,17 @@ export const SettingsScreen = forwardRef<
                 type="button"
                 className="btn btn--ghost"
                 data-focusable
+                disabled={schemaReloading}
+                onClick={requestSchemaReload}
+                title="Reextrai o catálogo de opções do Lutris"
+              >
+                <RefreshCw size={16} aria-hidden="true" />{" "}
+                {schemaReloading ? "Recarregando catálogo…" : "Recarregar catálogo"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-focusable
                 disabled={!activeView}
                 onClick={() =>
                   activeView && void api.openPath(activeView.targetPath)
@@ -322,6 +360,7 @@ export const SettingsScreen = forwardRef<
         {!game && (
           <div hidden={tab !== "system"}>
             <ConfigPane
+              key={`system:${schemaEpoch}`}
               ref={(handle) => {
                 if (handle) paneRefs.current.set("system", handle);
                 else paneRefs.current.delete("system");
@@ -340,6 +379,7 @@ export const SettingsScreen = forwardRef<
         {game &&
           (game.configPath ? (
             <ConfigPane
+              key={`game:${game.id}:${schemaEpoch}`}
               ref={(handle) => {
                 if (handle) paneRefs.current.set(`game:${game.id}`, handle);
                 else paneRefs.current.delete(`game:${game.id}`);
@@ -396,6 +436,7 @@ export const SettingsScreen = forwardRef<
             return (
               <div key={key} hidden={tab !== "runner" || selectedRunner !== slug}>
                 <ConfigPane
+                  key={`${key}:${schemaEpoch}`}
                   ref={(handle) => {
                     if (handle) paneRefs.current.set(key, handle);
                     else paneRefs.current.delete(key);
@@ -420,6 +461,22 @@ export const SettingsScreen = forwardRef<
           />
         )}
       </div>
+
+      {schemaReloadOpen && (
+        <ConfirmModal
+          title="Descartar alterações e recarregar o catálogo?"
+          message="Há rascunhos não salvos. Recarregar o catálogo agora descarta essas alterações."
+          confirmLabel="Descartar e recarregar"
+          cancelLabel="Cancelar"
+          tone="danger"
+          onConfirm={() => {
+            setSchemaReloadOpen(false);
+            discardAll();
+            void reloadSchema();
+          }}
+          onCancel={() => setSchemaReloadOpen(false)}
+        />
+      )}
 
       {discardOpen && (
         <ConfirmModal
