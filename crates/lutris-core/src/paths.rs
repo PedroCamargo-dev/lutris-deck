@@ -187,9 +187,9 @@ impl LutrisPaths {
 
     /// Confere se o Lutris está aberto sem depender de `pgrep` (que pode não existir).
     ///
-    /// A varredura ignora o próprio Deck, seus webviews e shells de ferramentas;
-    /// senão o path do projeto (`.../lutris-deck`, `lutris-core`) ou um comando
-    /// `pgrep ... /usr/bin/lutris` viram falso positivo.
+    /// Cobre o Lutris nativo (`comm = lutris`), o pacote das distros
+    /// (`python3 /usr/bin/lutris`, que tem `comm = python3`) e o Flatpak.
+    /// Ignora zumbis, o próprio Deck, shells e URLs como `lutris.net`.
     pub fn lutris_running(&self) -> bool {
         let Ok(entries) = std::fs::read_dir("/proc") else {
             return false;
@@ -202,33 +202,116 @@ impl LutrisPaths {
             }
             let proc_dir = entry.path();
 
-            // `comm` é o nome real do processo; substring de cmdline dava
-            // falso positivo com `xdg-open https://lutris.net` e com o prefixo
-            // Wine do próprio jogo.
             let comm = std::fs::read_to_string(proc_dir.join("comm")).unwrap_or_default();
-            if comm.trim() == "lutris" {
-                return true;
-            }
+            let status = std::fs::read_to_string(proc_dir.join("status")).unwrap_or_default();
+            let zombie = status
+                .lines()
+                .find_map(|line| line.strip_prefix("State:"))
+                .map(|state| state.trim_start().starts_with('Z'))
+                .unwrap_or(false);
+            let exe = std::fs::read_link(proc_dir.join("exe"))
+                .ok()
+                .map(|path| path.to_string_lossy().into_owned());
+            let cmdline = std::fs::read(proc_dir.join("cmdline"))
+                .unwrap_or_default();
+            let cmdline: Vec<String> = String::from_utf8_lossy(&cmdline)
+                .split('\0')
+                .filter(|arg| !arg.is_empty())
+                .map(|arg| arg.to_string())
+                .collect();
 
-            if let Ok(exe) = std::fs::read_link(proc_dir.join("exe")) {
-                let exe = exe.to_string_lossy();
-                let file = exe.rsplit('/').next().unwrap_or("");
-                if file == "lutris" || exe.contains("net.lutris.Lutris") {
-                    return true;
-                }
-            }
-
-            let Ok(cmdline) = std::fs::read(proc_dir.join("cmdline")) else {
-                continue;
-            };
-            let cmdline = String::from_utf8_lossy(&cmdline).replace('\0', " ");
-            // Flatpak: o processo visível pode ser um wrapper, mas o alvo
-            // `net.lutris.Lutris` continua na linha de comando.
-            if cmdline.contains("net.lutris.Lutris") {
+            if is_lutris_process(&comm, exe.as_deref(), &cmdline, zombie) {
                 return true;
             }
         }
         false
+    }
+}
+
+/// Decide se um processo é o cliente do Lutris.
+///
+/// A regra do interpretador é o que pega o pacote das distros: o shebang
+/// `#!/usr/bin/python3` faz o kernel reportar `comm = python3` e
+/// `exe = /usr/bin/python3`, mas o argv continua `python3 /usr/bin/lutris`.
+/// Exigir o interpretador evita falso positivo de `xdg-open` e de um shell
+/// rodando `pgrep /usr/bin/lutris`.
+#[doc(hidden)]
+pub fn is_lutris_process(
+    comm: &str,
+    exe: Option<&str>,
+    cmdline: &[String],
+    zombie: bool,
+) -> bool {
+    if zombie {
+        return false;
+    }
+    let comm = comm.trim();
+    let exe = exe.unwrap_or("");
+    let exe_name = exe.rsplit('/').next().unwrap_or("");
+
+    if exe_name == "lutris" || exe.contains("net.lutris.Lutris") || comm == "lutris" {
+        return true;
+    }
+
+    let is_interpreter = comm.starts_with("python") || exe_name.starts_with("python");
+    let has_lutris_target = cmdline.iter().skip(1).any(|arg| {
+        let name = arg.rsplit('/').next().unwrap_or("");
+        name == "lutris" || arg.contains("net.lutris.Lutris")
+    });
+    if is_interpreter && has_lutris_target {
+        return true;
+    }
+
+    // Flatpak: o processo visível pode ser um wrapper (bwrap), mas o alvo
+    // `net.lutris.Lutris` continua na linha de comando.
+    cmdline.iter().any(|arg| arg.contains("net.lutris.Lutris"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_lutris_process;
+
+    fn args(value: &str) -> Vec<String> {
+        value.split_whitespace().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn detects_distro_python_lutris() {
+        assert!(is_lutris_process(
+            "python3",
+            Some("/usr/bin/python3.13"),
+            &args("python3 /usr/bin/lutris"),
+            false,
+        ));
+    }
+
+    #[test]
+    fn detects_native_and_flatpak_variants() {
+        assert!(is_lutris_process("lutris", Some("/usr/bin/lutris"), &[], false));
+        assert!(is_lutris_process(
+            "bwrap",
+            None,
+            &args("bwrap --args 0 net.lutris.Lutris"),
+            false,
+        ));
+    }
+
+    #[test]
+    fn ignores_zombies_deck_shells_and_urls() {
+        assert!(!is_lutris_process("lutris", None, &[], true));
+        assert!(!is_lutris_process(
+            "lutris-deck",
+            Some("/tmp/.mount_Lutris/usr/bin/lutris-deck"),
+            &args("lutris-deck"),
+            false,
+        ));
+        assert!(!is_lutris_process("zsh", Some("/usr/bin/zsh"), &args("zsh -c pgrep /usr/bin/lutris"), false));
+        assert!(!is_lutris_process(
+            "xdg-open",
+            Some("/usr/bin/xdg-open"),
+            &args("xdg-open https://lutris.net/games"),
+            false,
+        ));
     }
 }
 
