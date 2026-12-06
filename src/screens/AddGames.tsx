@@ -21,6 +21,7 @@ import type {
   ToastMessage,
 } from "../lib/types";
 import { TextPrompt } from "../components/settings/TextPrompt";
+import { RomManualForm } from "../components/addgames/RomManualForm";
 
 type View = "hub" | "site" | "windows" | "script" | "roms" | "local";
 
@@ -63,6 +64,17 @@ function slugify(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
+}
+
+function fileStem(path: string): string {
+  const file = path.split("/").pop() ?? path;
+  return file
+    .replace(/\.[^.]+$/, "")
+    .replace(/[_.]+/g, " ")
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\s*\[[^\]]*\]\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function AddGamesScreen({
@@ -159,8 +171,8 @@ export function AddGamesScreen({
             />
             <AddRow
               icon={<ListPlus size={20} />}
-              title="Adicionar jogo instalado localmente"
-              subtitle="Configure manualmente um executável que já está no disco."
+              title="Adicionar jogo local ou ROM de emulador"
+              subtitle="Configure um executável ou cadastre uma ROM manualmente."
               onClick={() => setView("local")}
             />
           </div>
@@ -568,6 +580,7 @@ function RomImport({
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<RomImportResult[]>([]);
   const [directory, setDirectory] = useState("");
+  const [fixing, setFixing] = useState<RomImportResult | null>(null);
 
   const choose = async () => {
     const path = await api.pickPath(true);
@@ -590,7 +603,9 @@ function RomImport({
       onToast({
         tone: ok > 0 ? "success" : "info",
         title: `${ok} ROM(s) importada(s)`,
-        detail: ok ? "A biblioteca foi atualizada." : "Nenhum hash foi reconhecido.",
+        detail: ok
+          ? "A biblioteca foi atualizada."
+          : "Nenhum hash foi reconhecido. Use “Adicionar manualmente” para cadastrar cada ROM.",
       });
       if (ok > 0) onLibraryChanged();
     } catch (cause) {
@@ -620,14 +635,75 @@ function RomImport({
           <div key={item.file} className={`addgames__result ${item.error ? "is-error" : ""}`}>
             <span>
               <strong>{item.name ?? item.file.split("/").pop()}</strong>
-              <small>{item.error ?? item.platform ?? "Importado"}</small>
+              <small>
+                {item.error ?? item.platform ?? "Importado"}
+                {item.error && item.suggestedPlatform
+                  ? ` · plataforma sugerida: ${item.suggestedPlatform}`
+                  : ""}
+              </small>
             </span>
+            {item.error && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-focusable
+                onClick={() => setFixing(item)}
+              >
+                Adicionar manualmente
+              </button>
+            )}
           </div>
         ))}
       </div>
       <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
         Voltar ao menu
       </button>
+      {fixing && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Adicionar ROM manualmente"
+        >
+          <div
+            className="modal-overlay__scrim"
+            onClick={() => setFixing(null)}
+            aria-hidden="true"
+          />
+          <div className="modal-panel addgames__rom-modal">
+            <header className="modal-head">
+              <h2 className="modal-title">Adicionar ROM manualmente</h2>
+            </header>
+            <RomManualForm
+              seed={{
+                file: fixing.file,
+                name: fixing.suggestedName ?? fileStem(fixing.file),
+                platform: fixing.suggestedPlatform ?? null,
+              }}
+              onToast={onToast}
+              onLog={onLog}
+              onCreated={(game) => {
+                setResults((current) =>
+                  current.map((item) =>
+                    item.file === fixing.file
+                      ? {
+                          ...item,
+                          name: game.name,
+                          platform: game.platform,
+                          id: game.id,
+                          error: null,
+                        }
+                      : item,
+                  ),
+                );
+                setFixing(null);
+                onLibraryChanged();
+              }}
+              onCancel={() => setFixing(null)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -653,6 +729,7 @@ function LocalGameForm({
   const [prefix, setPrefix] = useState("");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<Game | null>(null);
+  const [mode, setMode] = useState<"game" | "rom">("game");
 
   const pick = async (kind: "executable" | "directory" | "prefix") => {
     const path = await api.pickPath(kind !== "executable");
@@ -706,6 +783,34 @@ function LocalGameForm({
 
   return (
     <div className="addgames__form">
+      <div className="addgames__modes" role="tablist" aria-label="Tipo de jogo">
+        <button
+          type="button"
+          className="btn btn--ghost"
+          data-focusable
+          aria-current={mode === "game" ? "true" : undefined}
+          onClick={() => setMode("game")}
+        >
+          Jogo instalado
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          data-focusable
+          aria-current={mode === "rom" ? "true" : undefined}
+          onClick={() => setMode("rom")}
+        >
+          ROM/Emulador
+        </button>
+      </div>
+      {mode === "rom" ? (
+        <RomManualForm
+          onToast={onToast}
+          onLog={onLog}
+          onCreated={() => onLibraryChanged()}
+        />
+      ) : (
+        <>
       {created && (
         <div className="addgames__success" role="status">
           <strong>{created.name} foi adicionado à biblioteca.</strong>
@@ -754,6 +859,8 @@ function LocalGameForm({
       <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
         Voltar ao menu
       </button>
+        </>
+      )}
     </div>
   );
 }
