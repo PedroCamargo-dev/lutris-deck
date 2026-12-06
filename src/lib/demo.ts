@@ -212,6 +212,12 @@ export const demoHome: HomeData = (() => {
     recent,
     installed,
     favorites: installed.filter((item) => item.favorite),
+    counts: {
+      continuePlaying: continuePlaying.length,
+      recent: recent.length,
+      installed: installed.length,
+      favorites: installed.filter((item) => item.favorite).length,
+    },
     total: demoGames.length,
     installedCount: installed.length,
   };
@@ -713,8 +719,8 @@ export const demoJournal: Record<string, JournalEntry[]> = {
   "game:1": [],
 };
 
-export const demoDeckSettings: DeckSettings = {
-  version: 1,
+export const DEFAULT_DECK_SETTINGS: DeckSettings = {
+  version: 2,
   controller: {
     confirm: "south",
     back: "east",
@@ -728,7 +734,11 @@ export const demoDeckSettings: DeckSettings = {
     rt: "rt",
   },
   behavior: { confirmDestructive: true, reduceMotion: false },
+  theme: "dark",
+  sounds: { enabled: false },
 };
+
+export const demoDeckSettings: DeckSettings = structuredClone(DEFAULT_DECK_SETTINGS);
 
 let demoHashSequence = 1;
 let demoJournalSequence = 1;

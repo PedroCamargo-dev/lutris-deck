@@ -17,7 +17,7 @@ use gilrs::Button;
 use lutris_core::{LutrisError, Result};
 use serde::{Deserialize, Serialize};
 
-const SETTINGS_VERSION: u32 = 1;
+const SETTINGS_VERSION: u32 = 2;
 const FILE_MODE: u32 = 0o600;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,36 @@ pub struct DeckSettings {
     pub version: u32,
     pub controller: ControllerMap,
     pub behavior: BehaviorSettings,
+    #[serde(default)]
+    pub theme: Theme,
+    #[serde(default)]
+    pub sounds: SoundSettings,
+}
+
+/// Tema visual do Deck. O padrão é o escuro original.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+}
+
+/// Preferências de áudio do Deck.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundSettings {
+    pub enabled: bool,
+}
+
+/// Formato anterior (v1), usado só para migrar sem perder o mapeamento.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeckSettingsV1 {
+    #[serde(rename = "version")]
+    _version: u32,
+    controller: ControllerMap,
+    behavior: BehaviorSettings,
 }
 
 /// Ação normalizada da UI → botão físico que a dispara.
@@ -128,6 +158,8 @@ pub fn default_settings() -> DeckSettings {
             confirm_destructive: true,
             reduce_motion: false,
         },
+        theme: Theme::Dark,
+        sounds: SoundSettings::default(),
     }
 }
 
@@ -141,9 +173,14 @@ pub fn save_deck_settings(settings: &DeckSettings) -> Result<DeckSettings> {
 
 /// Lê o arquivo; ausente, inválido ou conflitante cai nos defaults sem tocar
 /// no arquivo (o usuário pode consertá-lo à mão e não perder o que digitou).
+///
+/// v1 migra em memória para v2 preservando controle e comportamento; v2 é
+/// desserializado direto; versão desconhecida ou JSON inválido vira default.
 pub fn load_from(path: &Path) -> DeckSettings {
     let settings = match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<DeckSettings>(&bytes).ok(),
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(migrate),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(_) => None,
     };
@@ -151,6 +188,23 @@ pub fn load_from(path: &Path) -> DeckSettings {
     match settings {
         Some(settings) if validate_settings(&settings).is_ok() => settings,
         _ => default_settings(),
+    }
+}
+
+fn migrate(value: serde_json::Value) -> Option<DeckSettings> {
+    match value.get("version").and_then(|version| version.as_u64()) {
+        Some(1) => {
+            let v1: DeckSettingsV1 = serde_json::from_value(value).ok()?;
+            Some(DeckSettings {
+                version: SETTINGS_VERSION,
+                controller: v1.controller,
+                behavior: v1.behavior,
+                theme: Theme::Dark,
+                sounds: SoundSettings::default(),
+            })
+        }
+        Some(2) => serde_json::from_value(value).ok(),
+        _ => None,
     }
 }
 
@@ -378,5 +432,57 @@ mod tests {
             0o600
         );
         assert_eq!(load_from(&path), second);
+    }
+
+    #[test]
+    fn migrates_v1_preserving_custom_map_and_behavior() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let v1 = DeckSettingsV1 {
+            _version: 1,
+            controller: ControllerMap {
+                confirm: PhysicalButton::East,
+                back: PhysicalButton::South,
+                ..default_settings().controller
+            },
+            behavior: BehaviorSettings {
+                confirm_destructive: false,
+                reduce_motion: true,
+            },
+        };
+        std::fs::write(&path, serde_json::to_vec(&v1).unwrap()).unwrap();
+
+        let settings = load_from(&path);
+        assert_eq!(settings.version, 2);
+        assert_eq!(settings.controller.confirm, PhysicalButton::East);
+        assert_eq!(settings.controller.back, PhysicalButton::South);
+        assert!(settings.behavior.reduce_motion);
+        assert!(!settings.behavior.confirm_destructive);
+        assert_eq!(settings.theme, Theme::Dark);
+        assert!(!settings.sounds.enabled);
+    }
+
+    #[test]
+    fn unknown_version_falls_back_to_defaults_without_touching_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut value = serde_json::to_value(default_settings()).unwrap();
+        value["version"] = 3.into();
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        assert_eq!(load_from(&path), default_settings());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn invalid_json_falls_back_to_defaults_without_touching_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, b"not json").unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        assert_eq!(load_from(&path), default_settings());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
     }
 }

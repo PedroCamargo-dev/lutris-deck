@@ -52,11 +52,24 @@ export interface BehaviorSettings {
   reduceMotion: boolean;
 }
 
+/** Tema visual do Deck. */
+export type Theme = "dark" | "light";
+
+/** Preferências de áudio do Deck. */
+export interface SoundSettings {
+  enabled: boolean;
+}
+
 export interface DeckSettings {
   version: number;
   controller: ControllerMap;
   behavior: BehaviorSettings;
+  theme: Theme;
+  sounds: SoundSettings;
 }
+
+/** Intent one-shot da Home para abrir a Biblioteca já filtrada. */
+export type LibraryIntent = "installed" | "favorites";
 
 export interface Game {
   id: number;
@@ -79,11 +92,20 @@ export interface Game {
   bannerVersion: number;
 }
 
+/** Totais das fileiras da Home, antes de truncar os previews. */
+export interface HomeCounts {
+  continuePlaying: number;
+  recent: number;
+  installed: number;
+  favorites: number;
+}
+
 export interface HomeData {
   continuePlaying: Game[];
   recent: Game[];
   installed: Game[];
   favorites: Game[];
+  counts: HomeCounts;
   total: number;
   installedCount: number;
 }

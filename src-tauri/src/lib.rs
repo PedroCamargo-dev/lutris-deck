@@ -14,7 +14,9 @@ use lutris_core::cli::LutrisCli;
 use lutris_core::covers;
 use lutris_core::db::Library;
 use lutris_core::launch::{append_session, session_stats, sessions_path, spawn_script, terminate_group};
-use lutris_core::model::{EnvironmentInfo, Game, GamepadStatus, HomeData, SessionRecord, SessionStats};
+use lutris_core::model::{
+    EnvironmentInfo, Game, GamepadStatus, HomeCounts, HomeData, SessionRecord, SessionStats,
+};
 use lutris_core::paths::LutrisPaths;
 use lutris_core::runners::{
     self, InstallHealth, Preflight, RunnerDone, RunnerDoneStatus, RunnerPhase, RunnerProgress,
@@ -321,11 +323,19 @@ fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
         .cloned()
         .collect::<Vec<_>>();
 
+    let counts = HomeCounts {
+        continue_playing: continue_playing.len(),
+        recent: recent.len(),
+        installed: installed.len(),
+        favorites: favorites.len(),
+    };
+
     Ok(HomeData {
         continue_playing,
         recent,
         installed: installed.clone(),
         favorites,
+        counts,
         total: games.len(),
         installed_count: installed.len(),
     })

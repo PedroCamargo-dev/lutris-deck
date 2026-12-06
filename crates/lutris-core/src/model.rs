@@ -24,6 +24,16 @@ pub struct Game {
     pub banner_version: u64,
 }
 
+/// Totais das fileiras da Home, calculados **antes** de truncar os previews.
+#[derive(Debug, Clone, Copy, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeCounts {
+    pub continue_playing: usize,
+    pub recent: usize,
+    pub installed: usize,
+    pub favorites: usize,
+}
+
 /// Agrupamentos da tela inicial.
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +42,7 @@ pub struct HomeData {
     pub recent: Vec<Game>,
     pub installed: Vec<Game>,
     pub favorites: Vec<Game>,
+    pub counts: HomeCounts,
     pub total: usize,
     pub installed_count: usize,
 }

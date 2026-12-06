@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
+  DEFAULT_DECK_SETTINGS,
   demoApplyChanges,
   demoConfigHistory,
   demoConfigView,
@@ -49,16 +50,27 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const DEMO_SETTINGS_KEY = "lutris-deck-demo-settings";
 let demoDeckMemo: DeckSettings | null = null;
 
-function isDeckSettings(value: unknown): value is DeckSettings {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<DeckSettings>;
-  return (
-    typeof candidate.version === "number" &&
-    !!candidate.controller &&
-    typeof candidate.controller === "object" &&
-    !!candidate.behavior &&
-    typeof candidate.behavior === "object"
-  );
+function normalizeDeckSettings(value: unknown): DeckSettings | null {
+  if (!value || typeof value !== "object") return null;
+  const candidate = value as {
+    version?: unknown;
+    controller?: unknown;
+    behavior?: unknown;
+    theme?: unknown;
+    sounds?: { enabled?: unknown };
+  };
+  if (candidate.version !== 1 && candidate.version !== 2) return null;
+  if (!candidate.controller || typeof candidate.controller !== "object") return null;
+  if (!candidate.behavior || typeof candidate.behavior !== "object") return null;
+
+  const base = structuredClone(DEFAULT_DECK_SETTINGS);
+  return {
+    ...base,
+    controller: candidate.controller as DeckSettings["controller"],
+    behavior: candidate.behavior as DeckSettings["behavior"],
+    theme: candidate.theme === "light" ? "light" : base.theme,
+    sounds: { enabled: Boolean(candidate.sounds?.enabled) },
+  };
 }
 
 function demoStoredSettings(): DeckSettings {
@@ -66,7 +78,8 @@ function demoStoredSettings(): DeckSettings {
     const stored = localStorage.getItem(DEMO_SETTINGS_KEY);
     if (stored) {
       const parsed: unknown = JSON.parse(stored);
-      if (isDeckSettings(parsed)) return structuredClone(parsed);
+      const normalized = normalizeDeckSettings(parsed);
+      if (normalized) return normalized;
     }
   } catch {
     // localStorage indisponível ou JSON corrompido: cai nos defaults.
