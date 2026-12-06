@@ -367,6 +367,26 @@ export interface NewGameInput {
   year?: number | null;
 }
 
+/** Plataforma de ROM suportada pelo Lutris. */
+export interface RomPlatform {
+  id: string;
+  label: string;
+  runner: string;
+}
+
+/** Sugestões calculadas a partir do arquivo escolhido. */
+export interface RomInspection {
+  name: string;
+  platform: string | null;
+}
+
+/** Entrada do formulário “Adicionar ROM manualmente”. */
+export interface RomManualInput {
+  file: string;
+  name: string;
+  platform: string;
+}
+
 /** Resultado de importar uma pasta de ROMs. */
 export interface RomImportResult {
   file: string;
@@ -374,6 +394,8 @@ export interface RomImportResult {
   platform: string | null;
   id: number | null;
   error: string | null;
+  suggestedName?: string | null;
+  suggestedPlatform?: string | null;
 }
 
 /* ------------------------------------------------------------------ */

@@ -32,6 +32,9 @@ import type {
   Preflight,
   RawConfig,
   RomImportResult,
+  RomInspection,
+  RomManualInput,
+  RomPlatform,
   RunnerDone,
   RunnerList,
   RunnerProgress,
@@ -175,6 +178,78 @@ function demoRunnerList(): RunnerList {
     ],
     apiError: null,
   };
+}
+
+const DEMO_ROM_PLATFORMS: RomPlatform[] = [
+  { id: "nes", label: "Nintendo Entertainment System (NES)", runner: "libretro" },
+  { id: "snes", label: "Super Nintendo (SNES)", runner: "libretro" },
+  { id: "gba", label: "Game Boy Advance", runner: "libretro" },
+  { id: "n64", label: "Nintendo 64", runner: "libretro" },
+  { id: "ps1", label: "PlayStation", runner: "libretro" },
+  { id: "ps2", label: "PlayStation 2", runner: "pcsx2" },
+];
+
+const DEMO_ROM_EXTENSIONS: Record<string, string> = {
+  nes: "nes",
+  fds: "nes",
+  sfc: "snes",
+  smc: "snes",
+  gba: "gba",
+  n64: "n64",
+  z64: "n64",
+  gb: "gb",
+  gbc: "gb",
+  nds: "ds",
+};
+
+function demoRomInspection(path: string): RomInspection {
+  const file = path.split("/").pop() ?? path;
+  const stem = file.replace(/\.[^.]+$/, "");
+  const name = stem
+    .replace(/[_.]+/g, " ")
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\s*\[[^\]]*\]\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const extension = file.includes(".") ? file.split(".").pop()!.toLowerCase() : "";
+  return { name, platform: DEMO_ROM_EXTENSIONS[extension] ?? null };
+}
+
+function demoAddRomGame(input: RomManualInput): Game {
+  const platform = DEMO_ROM_PLATFORMS.find((item) => item.id === input.platform);
+  if (!platform) throw new Error("Plataforma não suportada no modo demonstração.");
+  const id = Math.max(0, ...demoGames.map((game) => game.id)) + 1;
+  const slug = input.name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  const directory = input.file.includes("/")
+    ? input.file.slice(0, input.file.lastIndexOf("/"))
+    : null;
+  const created: Game = {
+    id,
+    name: input.name,
+    slug,
+    runner: platform.runner,
+    platform: platform.label,
+    year: null,
+    directory,
+    playtimeSeconds: 0,
+    lastPlayed: null,
+    installed: true,
+    installedAt: Math.floor(Date.now() / 1000),
+    service: null,
+    favorite: false,
+    coverPath: null,
+    bannerPath: null,
+    configPath: null,
+    coverVersion: 0,
+    bannerVersion: 0,
+  };
+  demoGames.push(created);
+  return created;
 }
 
 export const api = {
@@ -336,6 +411,30 @@ export const api = {
       ];
     }
     return invoke<RomImportResult[]>("import_roms", { directory });
+  },
+
+  async listRomPlatforms(): Promise<RomPlatform[]> {
+    if (isDemo) {
+      await wait(40);
+      return DEMO_ROM_PLATFORMS;
+    }
+    return invoke<RomPlatform[]>("list_rom_platforms");
+  },
+
+  async inspectRom(path: string): Promise<RomInspection> {
+    if (isDemo) {
+      await wait(40);
+      return demoRomInspection(path);
+    }
+    return invoke<RomInspection>("inspect_rom", { path });
+  },
+
+  async addRomGame(input: RomManualInput): Promise<Game> {
+    if (isDemo) {
+      await wait(350);
+      return demoAddRomGame(input);
+    }
+    return invoke<Game>("add_rom_game", { input });
   },
 
   async openPath(path: string): Promise<void> {
