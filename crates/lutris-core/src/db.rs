@@ -4,7 +4,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags};
 
 use crate::error::{LutrisError, Result};
-use crate::model::Game;
+use crate::model::{Game, GenreState};
 use crate::paths::LutrisPaths;
 
 /// Leitor **somente leitura** do `pga.db`.
@@ -187,6 +187,8 @@ impl Library {
             config_path: config_path.map(|p| p.to_string_lossy().into_owned()),
             cover_version,
             banner_version,
+            genres: Vec::new(),
+            genre_state: GenreState::Missing,
         }
     }
 

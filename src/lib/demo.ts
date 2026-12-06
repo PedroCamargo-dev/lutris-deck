@@ -65,6 +65,8 @@ function game(
     configPath: null,
     coverVersion: 0,
     bannerVersion: 0,
+    genres: [],
+    genreState: "missing",
     ...options,
   };
 }

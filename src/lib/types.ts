@@ -71,6 +71,9 @@ export interface DeckSettings {
 /** Intent one-shot da Home para abrir a Biblioteca já filtrada. */
 export type LibraryIntent = "installed" | "favorites";
 
+/** Estado de resolução do gênero de um jogo. */
+export type GenreState = "known" | "not_found" | "missing";
+
 export interface Game {
   id: number;
   name: string;
@@ -90,6 +93,8 @@ export interface Game {
   configPath: string | null;
   coverVersion: number;
   bannerVersion: number;
+  genres: string[];
+  genreState: GenreState;
 }
 
 /** Totais das fileiras da Home, antes de truncar os previews. */

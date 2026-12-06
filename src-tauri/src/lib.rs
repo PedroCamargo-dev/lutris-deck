@@ -1418,6 +1418,8 @@ mod tests {
             config_path: None,
             cover_version: 0,
             banner_version: 0,
+            genres: Vec::new(),
+            genre_state: lutris_core::model::GenreState::Missing,
         }
     }
 

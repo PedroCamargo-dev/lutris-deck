@@ -285,6 +285,8 @@ function demoAddRomGame(input: RomManualInput): Game {
     configPath: null,
     coverVersion: 0,
     bannerVersion: 0,
+    genres: [],
+    genreState: "missing",
   };
   demoGames.push(created);
   return created;
@@ -428,6 +430,8 @@ export const api = {
         configPath: null,
         coverVersion: 0,
         bannerVersion: 0,
+        genres: [],
+        genreState: "missing",
       };
       demoGames.push(created);
       return created;

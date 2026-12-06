@@ -27,5 +27,6 @@ pub mod settings;
 
 pub use error::{LutrisError, Result};
 pub use model::{
-    EnvironmentInfo, Game, GamepadStatus, HomeCounts, HomeData, SessionRecord, SessionStats,
+    EnvironmentInfo, Game, GamepadStatus, GenreState, HomeCounts, HomeData, SessionRecord,
+    SessionStats,
 };

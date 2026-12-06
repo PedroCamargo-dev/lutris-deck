@@ -1,5 +1,15 @@
 use serde::{Deserialize, Serialize};
 
+/// Estado de resolução do gênero de um jogo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GenreState {
+    Known,
+    NotFound,
+    #[default]
+    Missing,
+}
+
 /// Um jogo como o Lutris Deck o enxerga. Todos os caminhos já vêm absolutos.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +32,10 @@ pub struct Game {
     pub config_path: Option<String>,
     pub cover_version: u64,
     pub banner_version: u64,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub genre_state: GenreState,
 }
 
 /// Totais das fileiras da Home, calculados **antes** de truncar os previews.
