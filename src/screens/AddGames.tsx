@@ -646,16 +646,67 @@ function RomImport({
       </button>
       {directory && <code className="addgames__path">{directory}</code>}
       {busy && <p className="addgames__status"><Loader2 size={16} /> Lendo e identificando…</p>}
+      {fixing && (
+        <section className="addgames__manual" aria-label="Adicionar ROM manualmente">
+          <header className="addgames__manual-head">
+            <h2>Adicionar ROM manualmente</h2>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              data-focusable
+              onClick={() => setFixing(null)}
+            >
+              Fechar
+            </button>
+          </header>
+          <RomManualForm
+            seed={{
+              file: fixing.file,
+              name: fixing.suggestedName ?? fileStem(fixing.file),
+              platform: fixing.suggestedPlatform ?? null,
+            }}
+            onToast={onToast}
+            onLog={onLog}
+            onCreated={(game) => {
+              setResults((current) =>
+                current.map((item) =>
+                  item.file === fixing.file
+                    ? {
+                        ...item,
+                        name: game.name,
+                        platform: game.platform,
+                        id: game.id,
+                        error: null,
+                      }
+                    : item,
+                ),
+              );
+              setFixing(null);
+              onLibraryChanged();
+            }}
+            onCancel={() => setFixing(null)}
+          />
+        </section>
+      )}
       <div className="addgames__results">
         {results.map((item) => (
           <div key={item.file} className={`addgames__result ${item.error ? "is-error" : ""}`}>
             <span>
               <strong>{item.name ?? item.file.split("/").pop()}</strong>
               <small>
-                {item.error ?? platformName(item.platform) ?? "Importado"}
-                {item.error && item.suggestedPlatform
-                  ? ` · plataforma sugerida: ${platformName(item.suggestedPlatform)}`
-                  : ""}
+                {item.error ? (
+                  <>
+                    {item.error}
+                    {item.suggestedPlatform
+                      ? ` · plataforma sugerida: ${platformName(item.suggestedPlatform)}`
+                      : ""}
+                  </>
+                ) : (
+                  <>
+                    Importado
+                    {item.platform ? ` · ${platformName(item.platform)}` : ""}
+                  </>
+                )}
               </small>
             </span>
             {item.error && (
@@ -674,52 +725,6 @@ function RomImport({
       <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
         Voltar ao menu
       </button>
-      {fixing && (
-        <div
-          className="modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Adicionar ROM manualmente"
-        >
-          <div
-            className="modal-overlay__scrim"
-            onClick={() => setFixing(null)}
-            aria-hidden="true"
-          />
-          <div className="modal-panel addgames__rom-modal">
-            <header className="modal-head">
-              <h2 className="modal-title">Adicionar ROM manualmente</h2>
-            </header>
-            <RomManualForm
-              seed={{
-                file: fixing.file,
-                name: fixing.suggestedName ?? fileStem(fixing.file),
-                platform: fixing.suggestedPlatform ?? null,
-              }}
-              onToast={onToast}
-              onLog={onLog}
-              onCreated={(game) => {
-                setResults((current) =>
-                  current.map((item) =>
-                    item.file === fixing.file
-                      ? {
-                          ...item,
-                          name: game.name,
-                          platform: game.platform,
-                          id: game.id,
-                          error: null,
-                        }
-                      : item,
-                  ),
-                );
-                setFixing(null);
-                onLibraryChanged();
-              }}
-              onCancel={() => setFixing(null)}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

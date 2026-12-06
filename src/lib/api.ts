@@ -660,7 +660,16 @@ export const api = {
   },
 
   async pickPath(directory: boolean): Promise<string | null> {
-    if (isDemo) return null;
+    if (isDemo) {
+      // Caminhos sintéticos apenas dentro de "Adicionar jogos" para a
+      // demonstração conseguir exercitar importação, ROM manual e formulários.
+      const inAddGames =
+        typeof document !== "undefined" && Boolean(document.querySelector(".addgames"));
+      if (!inAddGames) return null;
+      return directory
+        ? "/tmp/lutris-deck-demo/roms"
+        : "/tmp/lutris-deck-demo/roms/Homebrew (Demo).sfc";
+    }
     const selected = await open({ multiple: false, directory });
     return typeof selected === "string" ? selected : null;
   },
