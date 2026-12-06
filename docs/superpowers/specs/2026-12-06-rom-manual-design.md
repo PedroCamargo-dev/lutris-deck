@@ -35,8 +35,9 @@ Conferi o Lutris 0.5.22 instalado e o helper atual:
   não só `main_file`/`rom` (é o que o importador atual faz).
 - `add_game` é `lutris.database.games.add_game(**data)` e o importador atual já
   passa `directory=""`, `installed=1`, `installer_slug="<slug>-<runner>"` e
-  `configpath`. O cadastro manual deve espelhar **exatamente** isso
-  (`directory=""`), não `dirname(file)`.
+  `configpath`. Para o cadastro manual, usamos `directory=dirname(file)` de
+  propósito: o botão “Abrir pasta” da Biblioteca passa a funcionar para a ROM
+  cadastrada. O importador por hash continua com `""` (comportamento atual).
 - `write_game_config` já grava o YAML em `games/<slug>-<timestamp>.yml`;
   `download_lutris_media` **não** será chamado (sem rede).
 - O `ChoiceModal` atual recebe uma lista plana e rola; 44 opções cabem, mas
@@ -119,7 +120,10 @@ pub struct RomManualInput {
 O helper Python também recebe `platform_label`, derivado de `rom_platforms()` pelo
 Rust. Esse rótulo é gravado em `games.platform` para que a Biblioteca e a página
 do jogo mostrem “Super Nintendo (SNES)” em vez de “—”. O importador por hash
-continua sem gravar `platform`, preservando o comportamento atual.
+continua sem gravar `platform`, preservando o comportamento atual. **Limite:**
+o Lutris pode recalcular `games.platform` a partir do runner ao salvar a
+configuração do jogo; nesse caso o rótulo pt-BR é substituído pela string
+canônica do Lutris. A UI mostra o valor que estiver no banco.
 
 `RomImportResult` ganha dois campos opcionais, preenchidos pelo Rust depois do
 helper (o Python atual continua devolvendo o mesmo JSON):
@@ -171,7 +175,8 @@ Passos:
    caminho do arquivo — cobre `main_file` e o `disk-a` do `atari-st`;
 4. `write_game_config(slug, installer)`;
 5. `add_game(name, runner=installer["runner"], slug=slug, platform=platform_label,
-   directory="", installed=1, installer_slug="<slug>-<runner>", configpath)`;
+   directory=os.path.dirname(path), installed=1,
+   installer_slug="<slug>-<runner>", configpath)`;
 6. imprimir `{ id, slug, name, platform, runner, configpath }` em JSON.
 
 Erros viram `{"error": "..."}` e código de saída 1, como nos helpers atuais.
@@ -209,9 +214,9 @@ acima, com stubs no modo demo:
 - ao escolher, chama `inspectRom` e preenche nome e plataforma sugeridos;
 - botão **Nome** com `TextPrompt`;
 - botão **Plataforma: <rótulo>** abre `ChoiceModal` com as 44 opções no formato
-  `Rótulo · runner`, ordenadas por família (libretro, mame, dolphin, pcsx2,
-  rpcs3, yuzu, fsuae, hatari, stella, atari800). O modal já rola; não há busca
-  nesta versão.
+  `Rótulo · runner`, na mesma ordem do catálogo (`ROM_PLATFORMS`): famílias de
+  console (Nintendo, Sony, Sega, Atari, Commodore/Amiga, outros). O modal já
+  rola; não há busca nesta versão.
 - botão **Adicionar à biblioteca** chama `addRomGame`;
 - estados de sucesso/erro usam `onToast` + `onLog`, como os outros formulários.
 

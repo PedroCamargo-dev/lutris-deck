@@ -30,3 +30,7 @@ shots
 
 # Workspace do processo SDD
 .superpowers/
+
+# Python bytecode (helpers embutidos)
+__pycache__/
+*.pyc

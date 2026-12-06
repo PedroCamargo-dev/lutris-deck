@@ -739,9 +739,10 @@ export default function App() {
       }
 
       if (current.route === "add") {
-        const dialog = document.querySelector<HTMLElement>(
+        const dialogs = document.querySelectorAll<HTMLElement>(
           '[role="dialog"]:not([hidden])',
         );
+        const dialog = dialogs.length > 0 ? dialogs[dialogs.length - 1] : null;
         if (dialog) {
           if (message.kind === "nav" && message.direction) {
             moveFocus(message.direction, dialog);

@@ -18,6 +18,7 @@ import type {
   Game,
   LutrisSearchResult,
   RomImportResult,
+  RomPlatform,
   ToastMessage,
 } from "../lib/types";
 import { TextPrompt } from "../components/settings/TextPrompt";
@@ -581,6 +582,21 @@ function RomImport({
   const [results, setResults] = useState<RomImportResult[]>([]);
   const [directory, setDirectory] = useState("");
   const [fixing, setFixing] = useState<RomImportResult | null>(null);
+  const [platforms, setPlatforms] = useState<RomPlatform[]>([]);
+
+  useEffect(() => {
+    void api
+      .listRomPlatforms()
+      .then(setPlatforms)
+      .catch(() => {
+        /* a lista de resultados ainda funciona com os ids */
+      });
+  }, []);
+
+  const platformName = (id: string | null | undefined) => {
+    if (!id) return null;
+    return platforms.find((item) => item.id === id)?.label ?? id;
+  };
 
   const choose = async () => {
     const path = await api.pickPath(true);
@@ -636,9 +652,9 @@ function RomImport({
             <span>
               <strong>{item.name ?? item.file.split("/").pop()}</strong>
               <small>
-                {item.error ?? item.platform ?? "Importado"}
+                {item.error ?? platformName(item.platform) ?? "Importado"}
                 {item.error && item.suggestedPlatform
-                  ? ` · plataforma sugerida: ${item.suggestedPlatform}`
+                  ? ` · plataforma sugerida: ${platformName(item.suggestedPlatform)}`
                   : ""}
               </small>
             </span>

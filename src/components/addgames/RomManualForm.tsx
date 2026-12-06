@@ -66,7 +66,9 @@ export function RomManualForm({
     try {
       const inspection = await api.inspectRom(path);
       if (!nameEdited) setName(inspection.name);
-      if (!platformEdited && inspection.platform) setPlatform(inspection.platform);
+      // Se a plataforma veio do seed/sugestão, o novo arquivo manda; se o
+      // usuário escolheu manualmente, a escolha dele prevalece.
+      if (!platformEdited) setPlatform(inspection.platform ?? "");
     } catch (cause) {
       onLog("danger", "Não foi possível ler a ROM", errorText(cause));
     }
@@ -169,6 +171,7 @@ export function RomManualForm({
           type="button"
           className="btn btn--ghost"
           data-focusable
+          data-modal-close
           onClick={onCancel}
         >
           Cancelar

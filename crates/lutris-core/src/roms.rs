@@ -120,10 +120,12 @@ fn suggest_platform(path: &Path) -> Option<&'static str> {
         "g64" => Some("c64g64"),
         "col" => Some("colecovision"),
         "gcm" => Some("gamecube"),
-        "wbfs" | "rvz" => Some("wii"),
+        "wbfs" => Some("wii"),
+        "gdi" => Some("dc"),
         "nsp" | "xci" => Some("switch"),
         "3do" => Some("3do"),
         "cso" => Some("psp"),
+        // `.rvz` pode ser GameCube ou Wii; `.iso`/`.bin`/`.cue`/`.chd` idem.
         _ => None,
     }
 }
@@ -133,10 +135,27 @@ fn suggest_name(path: &Path) -> String {
         return String::new();
     };
     let mut name = stem;
-    for marker in [" (", " ["] {
-        if let Some(index) = name.find(marker) {
-            name = &name[..index];
+    // Remove apenas grupos finais, repetidamente: "Game (USA) (Rev 1)" -> "Game".
+    loop {
+        let trimmed = name.trim_end();
+        let (open, close) = if trimmed.ends_with(')') {
+            (" (", ')')
+        } else if trimmed.ends_with(']') {
+            (" [", ']')
+        } else {
+            break;
+        };
+        let Some(index) = trimmed.rfind(open) else {
+            break;
+        };
+        let group = &trimmed[index + 2..trimmed.len() - 1];
+        if group.is_empty() || group.contains(['(', '[']) {
+            break;
         }
+        if !trimmed.ends_with(close) {
+            break;
+        }
+        name = trimmed[..index].trim_end();
     }
     name.replace(['_', '.'], " ")
         .split_whitespace()
@@ -170,6 +189,8 @@ mod tests {
             ("/roms/Game.n64", Some("n64")),
             ("/roms/Game.gb", Some("gb")),
             ("/roms/Game.nds", Some("ds")),
+            ("/roms/Game.gdi", Some("dc")),
+            ("/roms/Game.rvz", None),
             ("/roms/Game.iso", None),
             ("/roms/Game.cue", None),
             ("/roms/Game.zip", None),
@@ -185,6 +206,24 @@ mod tests {
     }
 
     #[test]
+    fn every_suggested_platform_exists_in_the_catalog() {
+        let paths = [
+            "a.nes", "a.sfc", "a.gb", "a.gba", "a.n64", "a.nds", "a.md", "a.sms",
+            "a.gg", "a.a26", "a.atr", "a.lnx", "a.j64", "a.adf", "a.msa", "a.ws",
+            "a.wsc", "a.cpr", "a.tap", "a.prg", "a.g64", "a.col", "a.gcm", "a.wbfs",
+            "a.gdi", "a.nsp", "a.3do", "a.cso",
+        ];
+        for path in paths {
+            if let Some(id) = inspect_rom(Path::new(path)).platform {
+                assert!(
+                    find_rom_platform(&id).is_some(),
+                    "sugestão {id} não existe no catálogo"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn suggests_name_from_rom_file() {
         assert_eq!(
             inspect_rom(Path::new("/roms/Super_Mario_World (USA).sfc")).name,
@@ -193,6 +232,18 @@ mod tests {
         assert_eq!(
             inspect_rom(Path::new("/roms/Chrono.Trigger [!].sfc")).name,
             "Chrono Trigger"
+        );
+        assert_eq!(
+            inspect_rom(Path::new("/roms/Game (USA) (Rev 1).sfc")).name,
+            "Game"
+        );
+        assert_eq!(
+            inspect_rom(Path::new("/roms/Game [USA].gba")).name,
+            "Game"
+        );
+        assert_eq!(
+            inspect_rom(Path::new("/roms/My Game (Special) Edition.sfc")).name,
+            "My Game (Special) Edition"
         );
     }
 
