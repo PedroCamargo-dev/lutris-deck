@@ -225,6 +225,22 @@ export const demoGames: Game[] = (() => {
   return base;
 })();
 
+const demoGenreSeeds: Array<[number, string[], "known" | "not_found"]> = [
+  [0, ["Action", "Platformer"], "known"],
+  [1, ["Role-Playing Game (RPG)"], "known"],
+  [2, ["Action", "Shooter"], "known"],
+  [3, ["Strategy"], "known"],
+  [4, ["Racing"], "known"],
+  [8, [], "not_found"],
+];
+for (const [index, genres, state] of demoGenreSeeds) {
+  const item = demoGames[index];
+  if (item) {
+    item.genres = genres;
+    item.genreState = state;
+  }
+}
+
 export const demoHome: HomeData = (() => {
   const installedAll = demoGames.filter((item) => item.installed);
   // Mesma ordem do backend: recém-instalado primeiro (o hero cai no novo).

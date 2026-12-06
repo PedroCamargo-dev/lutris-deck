@@ -1,14 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Search, Plus } from "lucide-react";
+import { api, isDemo } from "../lib/api";
+import { errorText } from "../lib/errors";
 import { runnerName, serviceKey, serviceLabel } from "../lib/format";
-import type { Game, LibraryIntent } from "../lib/types";
+import type {
+  Game,
+  GenreDone,
+  GenreProgress,
+  LibraryIntent,
+  ToastMessage,
+} from "../lib/types";
 import { CoverGrid, type GridHandle } from "../components/CoverGrid";
+import { ChoiceModal } from "../components/settings/ChoiceModal";
 import { EmptyState } from "../components/States";
 
 type Filter = "all" | "installed" | "favorites";
 type Sort = "az" | "recent" | "time";
-type Prefs = { filter: Filter; sort: Sort; runner: string; service: string };
+type Prefs = {
+  filter: Filter;
+  sort: Sort;
+  runner: string;
+  service: string;
+  genre: string;
+};
 
 const STORAGE_KEY = "lutris-deck.library.prefs";
 const DEFAULT_PREFS: Prefs = {
@@ -16,6 +32,7 @@ const DEFAULT_PREFS: Prefs = {
   sort: "az",
   runner: "all",
   service: "all",
+  genre: "all",
 };
 const SORT_LABEL: Record<Sort, string> = {
   az: "A–Z",
@@ -30,6 +47,7 @@ function loadPrefs(): Prefs {
     const merged = { ...DEFAULT_PREFS, ...JSON.parse(raw) } as Prefs;
     if (!["all", "installed", "favorites"].includes(merged.filter)) merged.filter = "all";
     if (!["az", "recent", "time"].includes(merged.sort)) merged.sort = "az";
+    if (typeof merged.genre !== "string") merged.genre = "all";
     return merged;
   } catch {
     return DEFAULT_PREFS;
@@ -60,6 +78,8 @@ export function Library({
   onOpenLutris,
   onResultCount = () => {},
   onAddGame,
+  onRefreshLibrary,
+  onToast,
   searchActive = false,
   intent,
   onIntentConsumed = () => {},
@@ -76,6 +96,8 @@ export function Library({
   onOpenLutris: () => void;
   onResultCount: (count: number) => void;
   onAddGame: () => void;
+  onRefreshLibrary: () => void;
+  onToast: (toast: Omit<ToastMessage, "id">) => void;
   searchActive?: boolean;
   /** Filtro one-shot pedido pela Home (“Ver todos”). */
   intent?: LibraryIntent;
@@ -84,7 +106,9 @@ export function Library({
   loading?: boolean;
 }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
-  const { sort, runner, service } = prefs;
+  const { sort, runner, service, genre } = prefs;
+  const [genrePicker, setGenrePicker] = useState(false);
+  const [genreProgress, setGenreProgress] = useState<GenreProgress | null>(null);
   // O intent vale só para esta visita: fica separado das prefs para nunca
   // entrar no localStorage (a Biblioteca volta ao filtro salvo ao reabrir).
   const [intentFilter, setIntentFilter] = useState<LibraryIntent | null>(null);
@@ -148,6 +172,105 @@ export function Library({
     }
   }, [service, services]);
 
+  const genreOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const game of games) {
+      for (const name of game.genres) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b, "pt-BR"));
+  }, [games]);
+
+  const genreCounts = useMemo(() => {
+    let withGenres = 0;
+    let notFound = 0;
+    let pending = 0;
+    for (const game of games) {
+      if (game.genreState === "not_found") notFound += 1;
+      else if (game.genreState === "missing") pending += 1;
+      else if (game.genres.length > 0) withGenres += 1;
+    }
+    return { withGenres, notFound, pending };
+  }, [games]);
+
+  useEffect(() => {
+    if (games.length === 0 || genre === "all") return;
+    if (!genreOptions.some(([name]) => name === genre)) {
+      setPrefs((current) => ({ ...current, genre: "all" }));
+    }
+  }, [genre, genreOptions, games.length]);
+
+  useEffect(() => {
+    if (isDemo) return;
+    let disposed = false;
+    const disposers: Array<() => void> = [];
+    Promise.all([
+      listen<GenreProgress>("genre-progress", (event) => {
+        setGenreProgress(event.payload);
+      }),
+      listen<GenreDone>("genre-done", (event) => {
+        setGenreProgress(null);
+        if (event.payload.message) {
+          onToast({
+            tone: "danger",
+            title: "Atualização de gêneros falhou",
+            detail: event.payload.message,
+          });
+        }
+        onRefreshLibrary();
+      }),
+    ])
+      .then((fns) => {
+        if (disposed) fns.forEach((fn) => fn());
+        else disposers.push(...fns);
+      })
+      .catch(() => {
+        /* sem Tauri, a lista continua funcionando */
+      });
+    void api
+      .getGenreTask()
+      .then((task) => {
+        if (!disposed && task) setGenreProgress(task);
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      disposers.forEach((fn) => fn());
+    };
+  }, [onRefreshLibrary, onToast]);
+
+  const startGenres = async (onlyInstalled: boolean) => {
+    setGenrePicker(false);
+    setGenreProgress({ done: 0, total: genreCounts.pending, slug: "" });
+    try {
+      await api.refreshGenres(onlyInstalled, true);
+      if (isDemo) {
+        setGenreProgress(null);
+        onRefreshLibrary();
+      }
+    } catch (cause) {
+      setGenreProgress(null);
+      onToast({
+        tone: "danger",
+        title: "Não foi possível atualizar os gêneros",
+        detail: errorText(cause),
+      });
+    }
+  };
+
+  const cancelGenres = async () => {
+    try {
+      await api.cancelGenreRefresh();
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível cancelar a atualização",
+        detail: errorText(cause),
+      });
+    }
+  };
+
   const filtered = useMemo(() => {
     const needle = normalize(query.trim());
     const list = games.filter((game) => {
@@ -155,6 +278,7 @@ export function Library({
       if (filter === "favorites" && !game.favorite) return false;
       if (runner !== "all" && game.runner !== runner) return false;
       if (service !== "all" && serviceKey(game) !== service) return false;
+      if (genre !== "all" && !game.genres.includes(genre)) return false;
       if (needle && !normalize(game.name).includes(needle)) return false;
       return true;
     });
@@ -164,7 +288,7 @@ export function Library({
       if (sort === "time") return b.playtimeSeconds - a.playtimeSeconds;
       return a.name.localeCompare(b.name, "pt-BR");
     });
-  }, [filter, games, query, runner, service, sort]);
+  }, [filter, games, genre, query, runner, service, sort]);
 
   useEffect(() => {
     onResultCount(filtered.length);
@@ -174,6 +298,7 @@ export function Library({
     filter !== "all" ||
     runner !== "all" ||
     service !== "all" ||
+    genre !== "all" ||
     sort !== "az" ||
     query.trim().length > 0;
 
@@ -272,6 +397,12 @@ export function Library({
 
           <div className="chips" role="group" aria-label="Filtros avançados">
             <CycleChip
+              label="Gênero"
+              value={genre === "all" ? "Todos" : genre}
+              active={genre !== "all"}
+              onClick={() => setGenrePicker(true)}
+            />
+            <CycleChip
               label="Runner"
               value={runner === "all" ? "Todos" : runnerName(runner) ?? runner}
               active={runner !== "all"}
@@ -308,6 +439,49 @@ export function Library({
         </div>
       </div>
 
+      {genreCounts.pending > 0 && (
+        <div className="genre-banner" role="status">
+          <p className="genre-banner__text">
+            {genreCounts.withGenres} com gênero · {genreCounts.notFound} sem fonte ·{" "}
+            {genreCounts.pending} pendentes
+          </p>
+          {genreProgress ? (
+            <div className="genre-banner__actions">
+              <span className="genre-banner__progress">
+                {genreProgress.done}/{genreProgress.total}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-focusable
+                onClick={cancelGenres}
+              >
+                Cancelar
+              </button>
+            </div>
+          ) : (
+            <div className="genre-banner__actions">
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-focusable
+                onClick={() => startGenres(false)}
+              >
+                Atualizar
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-focusable
+                onClick={() => startGenres(true)}
+              >
+                Só instalados
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <div className="library__empty">
           <p>Nenhum jogo neste filtro.</p>
@@ -319,12 +493,31 @@ export function Library({
         <CoverGrid
           ref={gridRef}
           games={filtered}
-          resetKey={`${filter}:${sort}:${runner}:${service}:${query}`}
+          resetKey={`${filter}:${sort}:${runner}:${service}:${genre}:${query}`}
           paused={searchActive}
           onActivate={onOpenGame}
           onContext={onDetails}
           onFocusGame={onFocusGame}
           onExitUp={focusHeader}
+        />
+      )}
+
+      {genrePicker && (
+        <ChoiceModal
+          title="Filtrar por gênero"
+          current={genre}
+          choices={[
+            { label: "Todos", value: "all" },
+            ...genreOptions.map(([name, count]) => ({
+              label: `${name} · ${count} ${count === 1 ? "jogo" : "jogos"}`,
+              value: name,
+            })),
+          ]}
+          onPick={(value) => {
+            setPrefs((current) => ({ ...current, genre: String(value) }));
+            setGenrePicker(false);
+          }}
+          onClose={() => setGenrePicker(false)}
         />
       )}
     </div>

@@ -74,6 +74,20 @@ export type LibraryIntent = "installed" | "favorites";
 /** Estado de resolução do gênero de um jogo. */
 export type GenreState = "known" | "not_found" | "missing";
 
+/** Progresso do enriquecimento de gêneros. */
+export interface GenreProgress {
+  done: number;
+  total: number;
+  slug: string;
+}
+
+/** Resultado final do enriquecimento de gêneros. */
+export interface GenreDone {
+  cancelled: boolean;
+  done: number;
+  message: string | null;
+}
+
 export interface Game {
   id: number;
   name: string;

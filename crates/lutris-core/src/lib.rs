@@ -16,6 +16,7 @@ pub mod db;
 pub mod env;
 pub mod error;
 pub mod acquisition;
+pub mod genres;
 pub mod igdb;
 pub mod launch;
 pub mod model;

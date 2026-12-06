@@ -17,6 +17,7 @@ use lutris_core::launch::{append_session, session_stats, sessions_path, spawn_sc
 use lutris_core::model::{
     EnvironmentInfo, Game, GamepadStatus, HomeCounts, HomeData, SessionRecord, SessionStats,
 };
+use lutris_core::genres::{self, GenreProgress};
 use lutris_core::paths::LutrisPaths;
 use lutris_core::runners::{
     self, InstallHealth, Preflight, RunnerDone, RunnerDoneStatus, RunnerPhase, RunnerProgress,
@@ -46,6 +47,7 @@ struct AppState {
     running: Mutex<Option<RunningGame>>,
     schema: Mutex<Option<SchemaResponse>>,
     runners: RunnerState,
+    genres: GenreRefreshState,
     gamepad: gamepad::GamepadState,
     stopped: AtomicBool,
 }
@@ -109,6 +111,43 @@ impl Drop for RunnerSlotGuard<'_> {
             *slot = None;
         }
     }
+}
+
+struct GenreTask {
+    cancel: Arc<AtomicBool>,
+    last_progress: Option<GenreProgress>,
+}
+
+struct GenreRefreshState {
+    task: Mutex<Option<GenreTask>>,
+}
+
+impl Default for GenreRefreshState {
+    fn default() -> Self {
+        Self {
+            task: Mutex::new(None),
+        }
+    }
+}
+
+struct GenreTaskGuard<'a> {
+    slot: &'a Mutex<Option<GenreTask>>,
+}
+
+impl Drop for GenreTaskGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.slot.lock() {
+            *slot = None;
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GenreDone {
+    cancelled: bool,
+    done: usize,
+    message: Option<String>,
 }
 
 /// Checa-e-seta o slot sob o mesmo lock; install e remove são exclusivos.
@@ -271,16 +310,30 @@ fn get_lutris_version(state: State<'_, AppState>) -> Option<String> {
     LutrisCli::detect(&paths).ok().and_then(|cli| cli.version())
 }
 
+fn decorate_games(paths: &LutrisPaths, games: &mut [Game]) {
+    let cache = genres::load_cache(paths);
+    genres::decorate_games(games, &cache);
+}
+
+fn decorate_game(paths: &LutrisPaths, game: &mut Game) {
+    let cache = genres::load_cache(paths);
+    genres::decorate_game(game, &cache);
+}
+
 #[tauri::command]
 fn list_games(state: State<'_, AppState>) -> Result<Vec<Game>> {
     let paths = state.paths.lock().unwrap().clone();
-    Library::open(paths)?.games()
+    let mut games = Library::open(paths.clone())?.games()?;
+    decorate_games(&paths, &mut games);
+    Ok(games)
 }
 
 #[tauri::command]
 fn get_game(state: State<'_, AppState>, id: i64) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
-    Library::open(paths)?.game(id)
+    let mut game = Library::open(paths.clone())?.game(id)?;
+    decorate_game(&paths, &mut game);
+    Ok(game)
 }
 
 /// Quantos jogos cada fileira da Home mostra por preview.
@@ -357,8 +410,104 @@ fn home_from_games(games: Vec<Game>) -> HomeData {
 #[tauri::command]
 fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
     let paths = state.paths.lock().unwrap().clone();
-    let games = Library::open(paths)?.games()?;
+    let mut games = Library::open(paths.clone())?.games()?;
+    decorate_games(&paths, &mut games);
     Ok(home_from_games(games))
+}
+
+fn store_genre_progress(app: &AppHandle, progress: &GenreProgress) {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut slot) = state.genres.task.lock() {
+            if let Some(task) = slot.as_mut() {
+                task.last_progress = Some(progress.clone());
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn refresh_genres(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    only_installed: bool,
+    force: bool,
+) -> Result<()> {
+    let paths = state.paths.lock().unwrap().clone();
+    let games = Library::open(paths.clone())?.games()?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut slot = state
+            .genres
+            .task
+            .lock()
+            .map_err(|_| LutrisError::Config("estado de gêneros indisponível".into()))?;
+        if slot.is_some() {
+            return Err(LutrisError::Config(
+                "já existe uma atualização de gêneros em andamento".into(),
+            ));
+        }
+        *slot = Some(GenreTask {
+            cancel: cancel.clone(),
+            last_progress: None,
+        });
+    }
+
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_state = handle.state::<AppState>();
+        let guard = GenreTaskGuard {
+            slot: &app_state.genres.task,
+        };
+        let result = genres::enrich_missing_with(
+            &paths,
+            &games,
+            only_installed,
+            force,
+            &cancel,
+            genres::fetch_genre,
+            |progress| {
+                store_genre_progress(&handle, &progress);
+                let _ = handle.emit("genre-progress", progress);
+            },
+        );
+        drop(guard);
+        let (done, message) = match result {
+            Ok(done) => (done, None),
+            Err(error) => (0, Some(error.to_string())),
+        };
+        let _ = handle.emit(
+            "genre-done",
+            GenreDone {
+                cancelled: cancel.load(Ordering::SeqCst),
+                done,
+                message,
+            },
+        );
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_genre_refresh(state: State<'_, AppState>) -> Result<()> {
+    let slot = state
+        .genres
+        .task
+        .lock()
+        .map_err(|_| LutrisError::Config("estado de gêneros indisponível".into()))?;
+    if let Some(task) = slot.as_ref() {
+        task.cancel.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_genre_task(state: State<'_, AppState>) -> Option<GenreProgress> {
+    state
+        .genres
+        .task
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().and_then(|task| task.last_progress.clone()))
 }
 
 #[tauri::command]
@@ -444,11 +593,14 @@ async fn add_local_game(
     input: lutris_core::acquisition::NewGameInput,
 ) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let decorate_paths = paths.clone();
+    let mut game = tauri::async_runtime::spawn_blocking(move || {
         lutris_core::acquisition::add_local_game(&paths, &input)
     })
     .await
-    .map_err(|error| LutrisError::Config(format!("adição do jogo falhou: {error}")))?
+    .map_err(|error| LutrisError::Config(format!("adição do jogo falhou: {error}")))??;
+    decorate_game(&decorate_paths, &mut game);
+    Ok(game)
 }
 
 #[tauri::command]
@@ -467,11 +619,14 @@ async fn add_rom_game(
     input: lutris_core::acquisition::RomManualInput,
 ) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let decorate_paths = paths.clone();
+    let mut game = tauri::async_runtime::spawn_blocking(move || {
         lutris_core::acquisition::add_rom_game(&paths, &input)
     })
     .await
-    .map_err(|error| LutrisError::Config(format!("adição da ROM falhou: {error}")))?
+    .map_err(|error| LutrisError::Config(format!("adição da ROM falhou: {error}")))??;
+    decorate_game(&decorate_paths, &mut game);
+    Ok(game)
 }
 
 #[tauri::command]
@@ -485,7 +640,9 @@ fn set_cover(state: State<'_, AppState>, id: i64, source_path: String) -> Result
         std::path::Path::new(&source_path),
         &backup_dir,
     )?;
-    Library::open(paths)?.game(id)
+    let mut updated = Library::open(paths.clone())?.game(id)?;
+    decorate_game(&paths, &mut updated);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -521,7 +678,9 @@ async fn fetch_igdb_cover(state: State<'_, AppState>, id: i64) -> Result<Game> {
     .await
     .map_err(|error| LutrisError::Process(format!("tarefa do IGDB falhou: {error}")))??;
 
-    Library::open(paths)?.game(id)
+    let mut updated = Library::open(paths.clone())?.game(id)?;
+    decorate_game(&paths, &mut updated);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -1327,6 +1486,7 @@ pub fn run() {
                 running: Mutex::new(None),
                 schema: Mutex::new(None),
                 runners: RunnerState::default(),
+                genres: GenreRefreshState::default(),
                 gamepad: gamepad.clone(),
                 stopped: AtomicBool::new(false),
             });
@@ -1379,6 +1539,9 @@ pub fn run() {
             get_runner_task,
             take_runner_done,
             remove_wine_version,
+            refresh_genres,
+            cancel_genre_refresh,
+            get_genre_task,
             get_config_schema,
             get_config,
             apply_config_changes,

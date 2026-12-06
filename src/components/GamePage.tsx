@@ -170,6 +170,10 @@ export function GamePage({
               <dt>Ano</dt>
               <dd>{game.year ?? "—"}</dd>
             </div>
+            <div>
+              <dt>Gêneros</dt>
+              <dd>{game.genres.length > 0 ? game.genres.join(", ") : "Sem gênero"}</dd>
+            </div>
           </dl>
         </section>
 

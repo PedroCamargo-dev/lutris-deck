@@ -23,6 +23,7 @@ import type {
   EnvironmentInfo,
   Game,
   GameUsage,
+  GenreProgress,
   HomeData,
   IgdbStatus,
   JournalEntry,
@@ -292,6 +293,16 @@ function demoAddRomGame(input: RomManualInput): Game {
   return created;
 }
 
+function demoRefreshGenres(onlyInstalled: boolean): void {
+  const genres = ["Action", "Role-Playing Game (RPG)", "Platformer", "Strategy"];
+  demoGames.forEach((game, index) => {
+    if (onlyInstalled && !game.installed) return;
+    if (game.genreState !== "missing") return;
+    game.genres = [genres[index % genres.length]];
+    game.genreState = "known";
+  });
+}
+
 export const api = {
   async environment(): Promise<EnvironmentInfo> {
     if (isDemo) {
@@ -486,6 +497,25 @@ export const api = {
       return demoAddRomGame(input);
     }
     return invoke<Game>("add_rom_game", { input });
+  },
+
+  async refreshGenres(onlyInstalled = false, force = false): Promise<void> {
+    if (isDemo) {
+      await wait(250);
+      demoRefreshGenres(onlyInstalled);
+      return;
+    }
+    return invoke<void>("refresh_genres", { onlyInstalled, force });
+  },
+
+  async cancelGenreRefresh(): Promise<void> {
+    if (isDemo) return;
+    return invoke<void>("cancel_genre_refresh");
+  },
+
+  async getGenreTask(): Promise<GenreProgress | null> {
+    if (isDemo) return null;
+    return invoke<GenreProgress | null>("get_genre_task");
   },
 
   async openPath(path: string): Promise<void> {

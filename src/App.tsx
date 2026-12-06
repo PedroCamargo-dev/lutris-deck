@@ -1211,6 +1211,8 @@ export default function App() {
             onOpenLutris={handleOpenLutris}
             onResultCount={setSearchResultCount}
             onAddGame={handleAddGame}
+            onRefreshLibrary={refreshLibrary}
+            onToast={pushToast}
             searchActive={searchOpen}
             loading={gamesLoading}
             intent={libraryIntent ?? undefined}

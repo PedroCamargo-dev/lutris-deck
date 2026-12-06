@@ -729,6 +729,37 @@
   margin: 0;
 }
 
+.genre-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(var(--text-rgb), 0.03);
+}
+
+.genre-banner__text {
+  margin: 0;
+  color: var(--paper-dim);
+  font-size: 13px;
+}
+
+.genre-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.genre-banner__progress {
+  color: var(--paper-mute);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ─────────────────────────────────────────────────────────────
    Grid virtualizado
    ───────────────────────────────────────────────────────────── */
