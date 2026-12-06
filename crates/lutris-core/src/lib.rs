@@ -13,6 +13,7 @@ pub mod cli;
 pub mod config;
 pub mod covers;
 pub mod db;
+pub mod db_write;
 pub mod env;
 pub mod error;
 pub mod acquisition;

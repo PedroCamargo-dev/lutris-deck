@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -516,54 +516,17 @@ fn with_pga_backup<T>(
     backup_dir: &Path,
     operation: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
-    let backup = backup_database(paths, backup_dir)?;
+    let _lock = crate::db_write::WriteLock::acquire(&LutrisPaths::deck_data_dir())?;
+    let backup = crate::db_write::backup_database(&paths.db_path, backup_dir)?;
     match operation() {
         Ok(value) => Ok(value),
-        Err(error) => match restore_database(paths, &backup) {
+        Err(error) => match crate::db_write::restore_database(&paths.db_path, &backup) {
             Ok(()) => Err(error),
             Err(restore_error) => Err(LutrisError::Config(format!(
                 "{error}; também falhou ao restaurar o pga.db: {restore_error}"
             ))),
         },
     }
-}
-
-fn backup_database(paths: &LutrisPaths, backup_dir: &Path) -> Result<PathBuf> {
-    if !paths.db_path.is_file() {
-        return Err(LutrisError::Config(format!(
-            "pga.db não encontrado em {}",
-            paths.db_path.display()
-        )));
-    }
-    fs::create_dir_all(backup_dir)?;
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    let backup = backup_dir.join(format!("pga.db-{stamp}"));
-    fs::copy(&paths.db_path, &backup)?;
-    fs::set_permissions(&backup, fs::Permissions::from_mode(0o600))?;
-    fs::File::open(&backup)?.sync_all()?;
-    sync_parent(&backup)?;
-    Ok(backup)
-}
-
-fn restore_database(paths: &LutrisPaths, backup: &Path) -> Result<()> {
-    let mode = fs::metadata(&paths.db_path)
-        .map(|metadata| metadata.permissions().mode() & 0o777)
-        .unwrap_or(0o600);
-    fs::copy(backup, &paths.db_path)?;
-    fs::set_permissions(&paths.db_path, fs::Permissions::from_mode(mode))?;
-    fs::File::open(&paths.db_path)?.sync_all()?;
-    sync_parent(&paths.db_path)?;
-    Ok(())
-}
-
-fn sync_parent(path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        fs::File::open(parent)?.sync_all()?;
-    }
-    Ok(())
 }
 
 fn run_add_game_helper(paths: &LutrisPaths, input: &NewGameInput) -> Result<AddedGame> {

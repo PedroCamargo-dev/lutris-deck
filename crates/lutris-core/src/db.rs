@@ -77,7 +77,9 @@ impl Library {
             let year: Option<i64> = row.get("year")?;
             let year = year.filter(|value| *value > 0);
             let directory: Option<String> = row.get("directory")?;
-            let playtime_seconds: f64 = row.get::<_, Option<f64>>("playtime")?.unwrap_or(0.0);
+            let playtime_hours: f64 = row.get::<_, Option<f64>>("playtime")?.unwrap_or(0.0);
+            // O Lutris grava `playtime` em HORAS (game.py: duration / 3600).
+            let playtime_seconds = playtime_hours * 3600.0;
             let last_played: Option<i64> = row
                 .get::<_, Option<i64>>("lastplayed")?
                 .filter(|value| *value > 0);

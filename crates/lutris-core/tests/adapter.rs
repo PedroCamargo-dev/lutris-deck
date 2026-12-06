@@ -35,11 +35,11 @@ fn build_fixture() -> (TempDir, LutrisPaths) {
         CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT UNIQUE);
         CREATE TABLE games_categories (game_id INTEGER, category_id INTEGER);
         INSERT INTO games (id, name, slug, runner, platform, year, installed, playtime, lastplayed, directory)
-            VALUES (1, 'Alpha', 'alpha', 'wine', 'Windows', 2020, 1, 3600.0, 1700000000, '/games/alpha');
+            VALUES (1, 'Alpha', 'alpha', 'wine', 'Windows', 2020, 1, 1.0, 1700000000, '/games/alpha');
         INSERT INTO games (id, name, slug, runner, platform, year, installed, playtime, lastplayed)
             VALUES (2, 'Beta', 'beta', 'linux', 'Linux', 2021, 0, 0.0, NULL);
         INSERT INTO games (id, name, slug, runner, installed, playtime)
-            VALUES (3, 'Gamma', 'gamma', 'wine', 1, 120.0);
+            VALUES (3, 'Gamma', 'gamma', 'wine', 1, 0.5);
         INSERT INTO categories (id, name) VALUES (1, 'Favorites');
         INSERT INTO games_categories (game_id, category_id) VALUES (3, 1);
         "#,
@@ -105,7 +105,7 @@ fn coerces_legacy_text_numeric_columns() {
         let db = Connection::open(&paths.db_path).unwrap();
         db.execute(
             "INSERT INTO games (id, name, slug, runner, year, installed, playtime, lastplayed)
-             VALUES (4, 'LegacyEmptyYear', 'legacy-empty', 'wine', '', '1', '12.5', '1700000000')",
+             VALUES (4, 'LegacyEmptyYear', 'legacy-empty', 'wine', '', '1', '0.5', '1700000000')",
             [],
         )
         .unwrap();
@@ -121,7 +121,7 @@ fn coerces_legacy_text_numeric_columns() {
     let empty = library.game(4).unwrap();
     assert_eq!(empty.year, None);
     assert!(empty.installed);
-    assert_eq!(empty.playtime_seconds, 12.5);
+    assert_eq!(empty.playtime_seconds, 1800.0);
     assert_eq!(empty.last_played, Some(1_700_000_000));
 
     let text = library.game(5).unwrap();

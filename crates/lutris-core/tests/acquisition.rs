@@ -9,7 +9,13 @@ fn paths_at(root: &Path) -> LutrisPaths {
     let lutris = root.join("lutris");
     std::fs::create_dir_all(lutris.join("games")).unwrap();
     std::fs::create_dir_all(lutris.join("runners")).unwrap();
-    std::fs::write(lutris.join("pga.db"), b"original-db").unwrap();
+    let db = rusqlite::Connection::open(lutris.join("pga.db")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT);
+         INSERT INTO games (id, name) VALUES (1, 'original');",
+    )
+    .unwrap();
+    drop(db);
     std::fs::write(lutris.join("system.yml"), "system: {}\n").unwrap();
     LutrisPaths {
         data_dir: lutris.clone(),
@@ -22,6 +28,14 @@ fn paths_at(root: &Path) -> LutrisPaths {
         system_yml: Some(lutris.join("system.yml")),
         flatpak: false,
     }
+}
+
+fn assert_original_db(path: &Path) {
+    let db = rusqlite::Connection::open(path).unwrap();
+    let name: String = db
+        .query_row("SELECT name FROM games WHERE id = 1", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(name, "original");
 }
 
 fn input(root: &Path) -> NewGameInput {
@@ -63,7 +77,7 @@ fn local_game_backs_up_pga_before_helper() {
             & 0o777,
         0o600
     );
-    assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
+    assert_original_db(&paths.db_path);
 }
 
 #[test]
@@ -85,7 +99,7 @@ fn local_game_restores_db_and_removes_config_on_helper_error() {
     });
 
     assert!(result.is_err());
-    assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
+    assert_original_db(&paths.db_path);
     assert!(!config.exists());
 }
 
@@ -158,7 +172,7 @@ fn rom_game_backs_up_pga_before_helper() {
             & 0o777,
         0o600
     );
-    assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
+    assert_original_db(&paths.db_path);
 }
 
 #[test]
@@ -180,7 +194,7 @@ fn rom_game_restores_db_and_removes_config_on_helper_error() {
     });
 
     assert!(result.is_err());
-    assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
+    assert_original_db(&paths.db_path);
     assert!(!config.exists());
 }
 
