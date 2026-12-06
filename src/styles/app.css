@@ -4127,3 +4127,360 @@
   color: var(--paper-dim);
   overflow-wrap: anywhere;
 }
+
+/* Marco 4 — runners */
+.runners {
+  padding-top: 28px;
+}
+
+.runners__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 20px;
+}
+
+.runners__title {
+  flex: 1;
+  min-width: 240px;
+}
+
+.runners__title h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3vw, 2.7rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.runners__title p {
+  margin: 8px 0 0;
+  max-width: 72ch;
+  color: var(--paper-mute);
+  font-size: 13px;
+}
+
+.runners__actions {
+  margin-left: auto;
+}
+
+.runners__warning,
+.runners__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.runners__warning {
+  border: 1px solid rgba(242, 196, 92, 0.28);
+  background: rgba(242, 196, 92, 0.07);
+  color: var(--warn);
+}
+
+.runners__note {
+  border: 1px solid var(--line);
+  background: var(--ink-850);
+  color: var(--paper-dim);
+}
+
+.runners__note svg,
+.runners__warning svg {
+  flex: none;
+  color: currentColor;
+}
+
+.runners__note strong {
+  color: var(--paper);
+}
+
+.runners__section {
+  margin-bottom: 30px;
+}
+
+.runners__section-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.runners__section-head p {
+  margin: 5px 0 14px;
+  max-width: 82ch;
+  color: var(--paper-mute);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.runners__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+
+.runners-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 15px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--ink-850);
+}
+
+.runners-card.is-recommended {
+  border-color: rgba(255, 122, 61, 0.42);
+  background:
+    linear-gradient(180deg, rgba(255, 122, 61, 0.06), transparent 60%),
+    var(--ink-850);
+}
+
+.runners-card__main {
+  min-width: 0;
+}
+
+.runners-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.runners-card__title h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.runners-card__title .mono {
+  color: var(--paper-mute);
+}
+
+.runners-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--paper-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.runners-badge--recommended {
+  border-color: rgba(255, 122, 61, 0.4);
+  background: rgba(255, 122, 61, 0.1);
+  color: var(--ember-soft);
+}
+
+.runners-badge--installed {
+  border-color: rgba(116, 224, 164, 0.26);
+  background: rgba(116, 224, 164, 0.08);
+  color: var(--ok);
+}
+
+.runners-badge--incomplete {
+  border-color: rgba(242, 196, 92, 0.3);
+  background: rgba(242, 196, 92, 0.08);
+  color: var(--warn);
+}
+
+.runners-card__meta {
+  margin: 5px 0 0;
+  color: var(--paper-dim);
+  font-size: 0.84rem;
+}
+
+.runners-card__games {
+  margin: 3px 0 0;
+  color: var(--paper-mute);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.runners-card__warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  color: var(--warn);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.runners-card__warning .link {
+  color: var(--warn);
+}
+
+.runners-card__actions {
+  display: flex;
+  flex: none;
+}
+
+.runners__progress {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 15px 18px;
+  border: 1px solid rgba(255, 122, 61, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 122, 61, 0.06);
+}
+
+.runners__progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 0.92rem;
+}
+
+.runners__progress-head strong {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.runners__progress-head span {
+  color: var(--ember-soft);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.runners__bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ink-700);
+}
+
+.runners__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ember-deep), var(--ember));
+  transition: width 220ms linear;
+}
+
+.runners__progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--paper-dim);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.runners__progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.runners__progress-hint {
+  color: var(--paper-mute);
+  font-size: 0.78rem;
+}
+
+.runners__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 24px;
+  color: var(--paper-dim);
+  font-size: 0.9rem;
+}
+
+.runners__empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--paper-mute);
+}
+
+.runners__others {
+  display: grid;
+  gap: 8px;
+  max-width: 920px;
+}
+
+.runners__other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ink-850);
+}
+
+.runners__other-text {
+  display: grid;
+  gap: 2px;
+}
+
+.runners__other-text strong {
+  font-size: 0.96rem;
+}
+
+.runners__other-text small {
+  color: var(--paper-mute);
+  font-size: 0.78rem;
+}
+
+.runners__spin {
+  animation: runners-spin 900ms linear infinite;
+}
+
+@keyframes runners-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 820px) {
+  .runners {
+    padding-inline: 16px;
+  }
+
+  .runners__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .runners__actions {
+    margin-left: 0;
+  }
+
+  .runners-card {
+    flex-direction: column;
+  }
+
+  .runners-card__actions,
+  .runners-card__actions .btn {
+    width: 100%;
+  }
+}

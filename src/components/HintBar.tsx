@@ -69,6 +69,11 @@ export function HintBar({
       ["lb", "Seção"],
       ["rb", "Seção"],
     ];
+  } else if (route === "runners") {
+    hints = [
+      ["confirm", "Abrir"],
+      ["back", "Voltar"],
+    ];
   } else if (route === "system") {
     hints = [
       ["confirm", "Abrir"],
@@ -112,7 +117,7 @@ export function HintBar({
       </div>
       <div className="hintbar__end">
         <span className="hintbar__family">{family === "keyboard" ? "Teclado e mouse" : "Controle"}</span>
-        <span className="hintbar__version">Lutris Deck · Marco 3</span>
+        <span className="hintbar__version">Lutris Deck · Marco 4</span>
       </div>
     </footer>
   );

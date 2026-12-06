@@ -21,18 +21,23 @@ import type {
   DeckSettings,
   EnvironmentInfo,
   Game,
+  GameUsage,
   HomeData,
   IgdbStatus,
   JournalEntry,
   LaunchResponse,
   LutrisSearchResult,
   NewGameInput,
+  Preflight,
   RawConfig,
   RomImportResult,
+  RunnerList,
+  RunnerProgress,
   RunningInfo,
   SchemaResponse,
   SessionRecord,
   SessionStats,
+  WineVersionInfo,
   WindowsInstallerInput,
 } from "./types";
 
@@ -77,6 +82,85 @@ function storeDemoSettings(settings: DeckSettings): DeckSettings {
     // Sem localStorage a demonstração continua com o objeto em memória.
   }
   return structuredClone(copy);
+}
+
+function demoUsage(ids: number[]): GameUsage[] {
+  return ids.flatMap((id) => {
+    const game = demoGames.find((item) => item.id === id);
+    return game ? [{ id: game.id, name: game.name }] : [];
+  });
+}
+
+/** Lista sintética coerente com os jogos de demonstração. */
+function demoRunnerList(): RunnerList {
+  const wineDir = "/home/pedrocamargo/.local/share/lutris/runners/wine";
+  const versions: WineVersionInfo[] = [
+    {
+      folder: "wine-ge-8-26-x86_64",
+      version: "wine-ge-8-26",
+      architecture: "x86_64",
+      url: "https://lutris.net/files/runners/wine-ge-8-26-x86_64.tar.xz",
+      recommended: true,
+      installed: true,
+      health: "complete",
+      path: `${wineDir}/wine-ge-8-26-x86_64`,
+      sizeBytes: 641_728_512,
+      usedBy: demoUsage([1, 3, 5]),
+      // O backend real carrega os não-especificados num único cartão.
+      unspecifiedUsers: demoUsage([12, 14, 16, 17, 19, 21]),
+    },
+    {
+      folder: "GE-Proton9-20",
+      version: "GE-Proton9-20",
+      architecture: "x86_64",
+      url: "https://lutris.net/files/runners/GE-Proton9-20.tar.xz",
+      recommended: false,
+      installed: true,
+      health: "complete",
+      path: `${wineDir}/GE-Proton9-20`,
+      sizeBytes: 482_344_960,
+      usedBy: demoUsage([7, 8, 11]),
+      unspecifiedUsers: [],
+    },
+    {
+      folder: "wine-staging-9.22-x86_64",
+      version: "wine-staging-9.22",
+      architecture: "x86_64",
+      url: "https://lutris.net/files/runners/wine-staging-9.22-x86_64.tar.xz",
+      recommended: false,
+      installed: false,
+      health: "incomplete",
+      path: `${wineDir}/wine-staging-9.22-x86_64`,
+      sizeBytes: 12_582_912,
+      usedBy: [],
+      unspecifiedUsers: [],
+    },
+    {
+      folder: "wine-9.0-x86_64",
+      version: "wine-9.0",
+      architecture: "x86_64",
+      url: "https://lutris.net/files/runners/wine-9.0-x86_64.tar.xz",
+      recommended: false,
+      installed: false,
+      health: null,
+      path: null,
+      sizeBytes: 0,
+      usedBy: [],
+      unspecifiedUsers: [],
+    },
+  ];
+
+  return {
+    versions,
+    others: [
+      { slug: "pcsx2", name: "PCSX2", installed: true },
+      { slug: "ppsspp", name: "PPSSPP", installed: true },
+      { slug: "rpcs3", name: "RPCS3", installed: true },
+      { slug: "shadps4", name: "ShadPS4", installed: false },
+      { slug: "dolphin", name: "Dolphin", installed: true },
+    ],
+    apiError: null,
+  };
 }
 
 export const api = {
@@ -243,6 +327,53 @@ export const api = {
   async openPath(path: string): Promise<void> {
     if (isDemo) return;
     return invoke<void>("open_path", { path });
+  },
+
+  async listWineVersions(): Promise<RunnerList> {
+    if (isDemo) {
+      await wait(120);
+      return demoRunnerList();
+    }
+    return invoke<RunnerList>("list_wine_versions");
+  },
+
+  async preflightWineInstall(url: string): Promise<Preflight> {
+    if (isDemo) {
+      await wait(180);
+      return {
+        downloadBytes: 183_500_800,
+        freeBytes: 120_000_000_000,
+        requiredBytes: 2_684_354_560,
+        ok: true,
+      };
+    }
+    return invoke<Preflight>("preflight_wine_install", { url });
+  },
+
+  async installWineVersion(folder: string, url: string): Promise<void> {
+    if (isDemo) {
+      await wait(400);
+      return;
+    }
+    return invoke<void>("install_wine_version", { folder, url });
+  },
+
+  async cancelRunnerInstall(): Promise<void> {
+    if (isDemo) return;
+    return invoke<void>("cancel_runner_install");
+  },
+
+  async getRunnerTask(): Promise<RunnerProgress | null> {
+    if (isDemo) return null;
+    return invoke<RunnerProgress | null>("get_runner_task");
+  },
+
+  async removeWineVersion(folder: string): Promise<void> {
+    if (isDemo) {
+      await wait(250);
+      return;
+    }
+    return invoke<void>("remove_wine_version", { folder });
   },
 
   async version(): Promise<string | null> {

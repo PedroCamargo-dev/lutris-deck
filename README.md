@@ -56,6 +56,9 @@ por runner e por jogo) com diff, backup, journal e undo.
   cacheado e backup da capa anterior.
 - **Tempo jogado** mostra o valor do Lutris e o total das sessões lançadas pelo
   Deck (`sessions.jsonl`).
+- **Runners** (Marco 4): versões de Wine/Proton do lutris.net com tamanho, uso
+  por jogo, download com progresso/cancelamento, verificação e remoção para a
+  lixeira. Runners não-Wine continuam delegados ao Lutris.
 
 ## Configuração (Marco 3)
 
@@ -145,9 +148,24 @@ falhar, o banco é restaurado. Os outros fluxos apenas delegam ao Lutris.
 Cada ação aparece no painel **Atividade** do hub, com sucesso ou erro. Para
 acompanhar um instalador em andamento, use **Abrir log do Lutris**.
 
+## Runners (Marco 4)
+
+Em **Sistema → Lutris → Gerenciar runners**:
+
+| Ação | O que faz |
+|---|---|
+| Listar | Versões do `lutris.net/api/runners/wine` + pastas locais, tamanho em disco e jogos que usam cada uma. |
+| Instalar | Confere espaço, baixa o `.tar.xz` com progresso e cancelamento, extrai e publica a pasta de forma atômica. |
+| Remover | Exige Lutris fechado, manda a pasta para a lixeira XDG e nunca apaga em definitivo. |
+| Outros runners | PCSX2, PPSSPP, RPCS3 e ShadPS4 são só listados; instalar/remover abre o Lutris. |
+
+A verificação aceita os três layouts reais do Wine/Proton (`bin/wine`,
+`dist/bin/wine` e `files/bin/wine`). O lutris.net não publica checksum: o Deck
+verifica a integridade da extração e a presença de um Wine executável, e não
+promete mais do que isso. Instalação e remoção exigem o Lutris fechado.
+
 ## O que ainda não existe (honesto)
 
-- Gerenciador de runners e versões de Wine/Proton (próximo marco).
 - Tema claro, i18n e sons (Marco 5).
 - Sincronizar o tempo jogado de volta no `pga.db`. O Deck só escreve no banco
   em “Adicionar local”/“Importar ROMs”; o playtime fica no journal de sessões.
@@ -267,7 +285,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 pnpm build
 ```
 
-Hoje são **81 testes** no `lutris-core` (1 ignorado de rede) e **6 no
+Hoje são **114 testes** no `lutris-core` (1 ignorado de rede) e **7 no
 `src-tauri`**. Os testes do adaptador cobrem:
 
 - leitura de biblioteca com capas, favoritos e flags;
@@ -299,7 +317,7 @@ Hoje são **81 testes** no `lutris-core` (1 ignorado de rede) e **6 no
 │                    lutris-core (crate Rust)                      │
 │ paths · sqlite(ro) · yaml+backup+atômico · herança · processo    │
 │ schema.py (catálogo) · settings (origem/diff/journal/undo)      │
-│ runner mgr (Marco 4) · lutris.net (Marco 4)                     │
+│ runner mgr nativo · lutris.net (download/extract/trash)         │
 └───────▲────────────────────▲──────────────────────▲──────────────┘
         │                    │                      │
    pga.db (RO)      games/*.yml, system.yml     lutris CLI / jogo
@@ -389,6 +407,7 @@ lutris-deck/
 
 ## Próximos marcos
 
-4. Instalação pela API do lutris.net + gerenciador de runners/versões de Wine.
+4. ~~Instalação pela API do lutris.net + gerenciador de runners/versões de Wine~~
+   — adicionar jogos na 0.2.0; runners na 0.3.0.
 5. Polimento: sons, temas, modo sessão no login manager, atalho Guide (se o
    ambiente permitir), pré-visualização de capa e filtro por gênero.

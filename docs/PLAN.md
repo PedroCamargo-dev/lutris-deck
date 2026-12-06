@@ -224,8 +224,14 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Adicionar jogo local nativo (nome, runner, executável, diretório, args e prefixo Wine).
 - [x] Exceção controlada de escrita no `pga.db`: somente local/ROMs, Lutris fechado,
       backup `0600`, helper Python do Lutris e restauração em erro.
-- [ ] Gerenciador de runners e versões de Wine/Proton (próximo passo).
-- [ ] Detecção de espaço, download, verificação e remoção segura (próximo passo).
+- [x] Gerenciador de runners e versões de Wine/Proton: API do lutris.net, estado
+      local, tamanho em disco e uso por jogo.
+- [x] Detecção de espaço (5× download, piso de 2,5 GiB), download com progresso e
+      cancelamento, extração `xz`/`tar` com orçamento, verificação dos três
+      layouts (`bin`, `dist/bin`, `files/bin`) e remoção para a lixeira XDG no
+      mesmo filesystem.
+- [x] Instalação/publicação atômica (`renameat2` + fsync), erros `runner_*` e
+      testes com tar sintético, symlink/hardlink, xz bomb e cross-device.
 
 ## Marco 5 — polimento
 

@@ -2,6 +2,7 @@ import {
   ExternalLink,
   FolderOpen,
   RefreshCw,
+  Wrench,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -23,6 +24,7 @@ export function System({
   onCheckVersion,
   onOpenLutris,
   onOpenPath,
+  onOpenRunners,
 }: {
   environment: EnvironmentInfo | null;
   version: string | null;
@@ -32,6 +34,7 @@ export function System({
   onCheckVersion: () => void;
   onOpenLutris: () => void;
   onOpenPath: (path: string) => void;
+  onOpenRunners: () => void;
 }) {
   const [igdb, setIgdb] = useState<IgdbStatus | null>(null);
   const [clientId, setClientId] = useState("");
@@ -118,6 +121,17 @@ export function System({
           <Fact label="Instalação">{environment?.flatpak ? "Flatpak" : "Nativa"}</Fact>
           <Fact label="Biblioteca">
             {environment?.gameCount ?? 0} jogos no banco
+          </Fact>
+          <Fact label="Runners">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              data-focusable
+              data-open-runners
+              onClick={onOpenRunners}
+            >
+              <Wrench size={15} aria-hidden="true" /> Gerenciar runners
+            </button>
           </Fact>
         </Section>
 
@@ -238,8 +252,9 @@ export function System({
             <code>~/.local/share/lutris-deck/sessions.jsonl</code>.
           </p>
           <p className="system__hint">
-            Instalação, gerenciador de runners e ajustes por jogo chegam nos
-            próximos marcos. Até lá, “Abrir Lutris” é o caminho explícito.
+            O gerenciador de runners baixa versões do Wine/Proton direto do
+            lutris.net e remove para a lixeira. Runners não-Wine (PCSX2, PPSSPP,
+            RPCS3, ShadPS4) continuam delegados ao Lutris.
           </p>
         </Section>
       </div>

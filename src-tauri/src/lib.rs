@@ -1,11 +1,12 @@
 mod deck_settings;
 mod gamepad;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use chrono::Utc;
@@ -15,6 +16,10 @@ use lutris_core::db::Library;
 use lutris_core::launch::{append_session, session_stats, sessions_path, spawn_script, terminate_group};
 use lutris_core::model::{EnvironmentInfo, Game, GamepadStatus, HomeData, SessionRecord, SessionStats};
 use lutris_core::paths::LutrisPaths;
+use lutris_core::runners::{
+    self, InstallHealth, Preflight, RunnerDone, RunnerDoneStatus, RunnerPhase, RunnerProgress,
+    WineVersionInfo,
+};
 use lutris_core::schema::{self, SchemaResponse};
 use lutris_core::settings::{
     ConfigApplyResult, ConfigChange, ConfigScope, ConfigView, JournalEntry, RawConfig,
@@ -38,8 +43,131 @@ struct AppState {
     paths: Mutex<LutrisPaths>,
     running: Mutex<Option<RunningGame>>,
     schema: Mutex<Option<SchemaResponse>>,
+    runners: RunnerState,
     gamepad: gamepad::GamepadState,
     stopped: AtomicBool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunnerTaskKind {
+    Install,
+    Remove,
+}
+
+struct RunnerTask {
+    folder: String,
+    cancel: Arc<AtomicBool>,
+    kind: RunnerTaskKind,
+    last_progress: Option<RunnerProgress>,
+}
+
+impl RunnerTask {
+    fn label(&self) -> &'static str {
+        match self.kind {
+            RunnerTaskKind::Install => "preparando a instalação",
+            RunnerTaskKind::Remove => "preparando a remoção",
+        }
+    }
+
+    /// Progresso atual (ou um inicial) para a tela retomar ao voltar.
+    fn snapshot(&self) -> RunnerProgress {
+        self.last_progress.clone().unwrap_or_else(|| RunnerProgress {
+            folder: self.folder.clone(),
+            phase: RunnerPhase::Checking,
+            downloaded: 0,
+            total: 0,
+            percent: 0.0,
+            message: self.label().into(),
+        })
+    }
+}
+
+struct RunnerState {
+    task: Mutex<Option<RunnerTask>>,
+}
+
+impl Default for RunnerState {
+    fn default() -> Self {
+        Self {
+            task: Mutex::new(None),
+        }
+    }
+}
+
+/// Limpa o slot da task em todos os caminhos, inclusive nos `?` do interior.
+struct RunnerSlotGuard<'a> {
+    slot: &'a Mutex<Option<RunnerTask>>,
+}
+
+impl Drop for RunnerSlotGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.slot.lock() {
+            *slot = None;
+        }
+    }
+}
+
+/// Checa-e-seta o slot sob o mesmo lock; install e remove são exclusivos.
+fn claim_runner_task(
+    state: &AppState,
+    folder: &str,
+    kind: RunnerTaskKind,
+) -> Result<Arc<AtomicBool>> {
+    let mut slot = state
+        .runners
+        .task
+        .lock()
+        .map_err(|_| LutrisError::RunnerBusy)?;
+    if slot.is_some() {
+        return Err(LutrisError::RunnerBusy);
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    let replaced = slot.replace(RunnerTask {
+        folder: folder.to_owned(),
+        cancel: cancel.clone(),
+        kind,
+        last_progress: None,
+    });
+    debug_assert!(replaced.is_none(), "slot de runner ocupado após checagem");
+    Ok(cancel)
+}
+
+fn begin_runner_task<'a>(
+    state: &'a AppState,
+    folder: &str,
+    kind: RunnerTaskKind,
+) -> Result<RunnerSlotGuard<'a>> {
+    let _cancel = claim_runner_task(state, folder, kind)?;
+    Ok(RunnerSlotGuard {
+        slot: &state.runners.task,
+    })
+}
+
+/// Mantém o último progresso no estado, para `get_runner_task` ao voltar à tela.
+fn store_runner_progress(app: &AppHandle, progress: &RunnerProgress) {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut slot) = state.runners.task.lock() {
+            if let Some(task) = slot.as_mut() {
+                task.last_progress = Some(progress.clone());
+            }
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OtherRunner {
+    slug: String,
+    name: String,
+    installed: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunnerList {
+    versions: Vec<WineVersionInfo>,
+    others: Vec<OtherRunner>,
+    api_error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -600,6 +728,279 @@ fn open_path(path: String) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
+// Runners: versões de Wine/Proton e runners delegados ao Lutris
+// ---------------------------------------------------------------------------
+
+const KNOWN_RUNNERS: &[(&str, &str)] = &[
+    ("pcsx2", "PCSX2"),
+    ("ppsspp", "PPSSPP"),
+    ("rpcs3", "RPCS3"),
+    ("shadps4", "ShadPS4"),
+];
+
+fn runner_dir_installed(dir: &Path) -> bool {
+    std::fs::read_dir(dir)
+        .map(|mut entries| entries.next().is_some())
+        .unwrap_or(false)
+}
+
+fn display_runner_name(slug: &str) -> String {
+    slug.split(['-', '_'])
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Lista os runners não-Wine: os conhecidos + pastas extras em `runners/`.
+fn other_runners(paths: &LutrisPaths) -> Vec<OtherRunner> {
+    let root = paths
+        .runners_dir
+        .clone()
+        .unwrap_or_else(|| paths.data_dir.join("runners"));
+
+    let mut others = KNOWN_RUNNERS
+        .iter()
+        .map(|(slug, name)| OtherRunner {
+            slug: (*slug).to_owned(),
+            name: (*name).to_owned(),
+            installed: runner_dir_installed(&root.join(slug)),
+        })
+        .collect::<Vec<_>>();
+
+    let mut seen = KNOWN_RUNNERS
+        .iter()
+        .map(|(slug, _)| (*slug).to_owned())
+        .collect::<HashSet<_>>();
+    seen.insert("wine".to_owned());
+
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        let mut extras = entries
+            .flatten()
+            .filter_map(|entry| {
+                if !entry.file_type().ok()?.is_dir() {
+                    return None;
+                }
+                let slug = entry.file_name().to_string_lossy().into_owned();
+                if slug.starts_with('.') || seen.contains(&slug) {
+                    return None;
+                }
+                Some(OtherRunner {
+                    installed: runner_dir_installed(&entry.path()),
+                    name: display_runner_name(&slug),
+                    slug,
+                })
+            })
+            .collect::<Vec<_>>();
+        extras.sort_by(|a, b| a.slug.cmp(&b.slug));
+        others.extend(extras);
+    }
+
+    others
+}
+
+/// Mescla API + instalado + uso por jogo. Erro de API não derruba a lista local.
+fn build_runner_list(paths: &LutrisPaths) -> RunnerList {
+    let _ = runners::cleanup_orphans(&paths.wine_runners_dir(), SystemTime::now());
+
+    let (api, api_error) = match runners::fetch_wine_versions() {
+        Ok(versions) => (versions, None),
+        Err(error) => (Vec::new(), Some(error.to_string())),
+    };
+    let recommended = runners::recommended_index(&api);
+    let installed = runners::installed_wine_versions(paths);
+    let usage = runners::wine_version_usage(paths).unwrap_or_default();
+
+    let mut versions = Vec::new();
+    let mut seen = HashSet::new();
+
+    for (index, item) in api.iter().enumerate() {
+        let folder = runners::version_folder(&item.version, &item.architecture);
+        if folder.is_empty() || !seen.insert(folder.clone()) {
+            continue;
+        }
+        let local = installed.iter().find(|entry| entry.folder == folder);
+        versions.push(WineVersionInfo {
+            used_by: usage.by_folder.get(&folder).cloned().unwrap_or_default(),
+            folder,
+            version: item.version.clone(),
+            architecture: item.architecture.clone(),
+            url: Some(item.url.clone()),
+            recommended: recommended == Some(index),
+            installed: local.is_some_and(|entry| entry.health == InstallHealth::Complete),
+            health: local.map(|entry| entry.health),
+            path: local.map(|entry| entry.path.clone()),
+            size_bytes: local.map(|entry| entry.size_bytes).unwrap_or(0),
+            unspecified_users: Vec::new(),
+        });
+    }
+
+    // Versões locais que não aparecem mais na API continuam visíveis/removíveis.
+    let mut local_only = installed
+        .iter()
+        .filter(|entry| !seen.contains(&entry.folder))
+        .collect::<Vec<_>>();
+    local_only.sort_by(|a, b| a.folder.cmp(&b.folder));
+    for entry in local_only {
+        versions.push(WineVersionInfo {
+            folder: entry.folder.clone(),
+            version: entry.version.clone(),
+            architecture: entry.architecture.clone(),
+            url: None,
+            recommended: false,
+            installed: entry.health == InstallHealth::Complete,
+            health: Some(entry.health),
+            path: Some(entry.path.clone()),
+            size_bytes: entry.size_bytes,
+            used_by: usage.by_folder.get(&entry.folder).cloned().unwrap_or_default(),
+            unspecified_users: Vec::new(),
+        });
+    }
+
+    // O contrato carrega `unspecified_users` por versão, mas a tela mostra um
+    // aviso único. Deixamos a lista num só carregador (recomendada ou primeira)
+    // para não duplicar jogos se a UI agregar os cartões.
+    let anchor = versions
+        .iter()
+        .position(|entry| entry.recommended)
+        .or_else(|| (!versions.is_empty()).then_some(0));
+    if let Some(index) = anchor {
+        versions[index].unspecified_users = usage.unspecified;
+    }
+
+    RunnerList {
+        versions,
+        others: other_runners(paths),
+        api_error,
+    }
+}
+
+#[tauri::command]
+async fn list_wine_versions(state: State<'_, AppState>) -> Result<RunnerList> {
+    let paths = state.paths.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || build_runner_list(&paths))
+        .await
+        .map_err(|error| LutrisError::Process(format!("listagem de runners falhou: {error}")))
+}
+
+#[tauri::command]
+async fn preflight_wine_install(state: State<'_, AppState>, url: String) -> Result<Preflight> {
+    let paths = state.paths.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || runners::preflight_wine_install(&paths, &url))
+        .await
+        .map_err(|error| LutrisError::Process(format!("pré-voo do runner falhou: {error}")))?
+}
+
+#[tauri::command]
+fn install_wine_version(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder: String,
+    url: String,
+) -> Result<()> {
+    let paths = state.paths.lock().unwrap().clone();
+    if paths.lutris_running() {
+        return Err(LutrisError::RunnerLutrisRunning);
+    }
+    if state.running.lock().unwrap().is_some() {
+        return Err(LutrisError::AlreadyRunning);
+    }
+
+    let cancel = claim_runner_task(&state, &folder, RunnerTaskKind::Install)?;
+    let handle = app.clone();
+    let task_folder = folder.clone();
+    let progress_handle = handle.clone();
+
+    // A task roda destacada: a UI acompanha por `runner-progress`/`runner-done`
+    // e pode cancelar mesmo com o `invoke` já resolvido.
+    let _task = tauri::async_runtime::spawn_blocking(move || {
+        let app_state = handle.state::<AppState>();
+        let guard = RunnerSlotGuard {
+            slot: &app_state.runners.task,
+        };
+
+        let outcome = runners::install_wine_version(
+            &paths,
+            &task_folder,
+            &url,
+            |progress| {
+                store_runner_progress(&progress_handle, &progress);
+                let _ = progress_handle.emit("runner-progress", progress);
+            },
+            &cancel,
+        );
+
+        // Limpa o slot antes do evento final para `get_runner_task` já ver vazio.
+        drop(guard);
+
+        let done = match &outcome {
+            Ok(()) => RunnerDone {
+                folder: task_folder.clone(),
+                status: RunnerDoneStatus::Success,
+                message: "versão instalada e verificada".into(),
+            },
+            Err(error) if runners::is_cancellation(error) => RunnerDone {
+                folder: task_folder.clone(),
+                status: RunnerDoneStatus::Cancelled,
+                message: "instalação cancelada; temporários removidos".into(),
+            },
+            Err(error) => RunnerDone {
+                folder: task_folder.clone(),
+                status: RunnerDoneStatus::Error,
+                message: error.to_string(),
+            },
+        };
+        let _ = handle.emit("runner-done", done);
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_runner_install(state: State<'_, AppState>) -> Result<()> {
+    let slot = state
+        .runners
+        .task
+        .lock()
+        .map_err(|_| LutrisError::RunnerBusy)?;
+    if let Some(task) = slot.as_ref() {
+        task.cancel.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_runner_task(state: State<'_, AppState>) -> Option<RunnerProgress> {
+    state
+        .runners
+        .task
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(RunnerTask::snapshot))
+}
+
+#[tauri::command]
+fn remove_wine_version(state: State<'_, AppState>, folder: String) -> Result<()> {
+    let paths = state.paths.lock().unwrap().clone();
+    if paths.lutris_running() {
+        return Err(LutrisError::RunnerLutrisRunning);
+    }
+    let game_running = state.running.lock().unwrap().is_some();
+    if game_running {
+        return Err(LutrisError::AlreadyRunning);
+    }
+
+    let _guard = begin_runner_task(&state, &folder, RunnerTaskKind::Remove)?;
+    runners::remove_wine_version(&paths, &folder, game_running)
+}
+
+// ---------------------------------------------------------------------------
 // Configuração (system.yml, runners e arquivo do jogo)
 // ---------------------------------------------------------------------------
 
@@ -850,6 +1251,7 @@ pub fn run() {
                 paths: Mutex::new(paths),
                 running: Mutex::new(None),
                 schema: Mutex::new(None),
+                runners: RunnerState::default(),
                 gamepad: gamepad.clone(),
                 stopped: AtomicBool::new(false),
             });
@@ -892,6 +1294,12 @@ pub fn run() {
             install_windows_exe,
             import_roms,
             open_path,
+            list_wine_versions,
+            preflight_wine_install,
+            install_wine_version,
+            cancel_runner_install,
+            get_runner_task,
+            remove_wine_version,
             get_config_schema,
             get_config,
             apply_config_changes,

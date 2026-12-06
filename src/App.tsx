@@ -32,6 +32,7 @@ import { ErrorScreen, Splash } from "./components/States";
 import { TopBar } from "./components/TopBar";
 import { Library } from "./screens/Library";
 import { AddGamesScreen } from "./screens/AddGames";
+import { RunnersScreen } from "./screens/Runners";
 import { SettingsScreen } from "./screens/Settings";
 import type { PhysicalPress, SettingsHandle } from "./screens/Settings";
 import { System } from "./screens/System";
@@ -349,6 +350,22 @@ export default function App() {
       focusFirst(".library__head [data-add-game]") || gridRef.current?.focusFirst();
     }, 90);
   }, [refreshLibrary]);
+
+  const handleOpenRunners = useCallback(() => {
+    setPanelGame(null);
+    setSearchOpen(false);
+    setZone("nav");
+    setRoute("runners");
+  }, []);
+
+  const handleBackFromRunners = useCallback(() => {
+    setRoute("system");
+    window.setTimeout(() => {
+      if (!focusFirst(".system [data-open-runners]")) {
+        focusFirst(".system [data-focusable]");
+      }
+    }, 90);
+  }, []);
 
   const runUninstall = useCallback(() => {
     pushToast({
@@ -702,6 +719,47 @@ export default function App() {
         return;
       }
 
+      if (current.route === "runners") {
+        const dialog = document.querySelector<HTMLElement>(
+          '[role="dialog"]:not([hidden])',
+        );
+        if (dialog) {
+          if (message.kind === "nav" && message.direction) {
+            moveFocus(message.direction, dialog);
+            return;
+          }
+          if (message.kind === "button" && message.button === "back") {
+            dialog.querySelector<HTMLElement>("[data-modal-close]")?.click();
+            return;
+          }
+          if (message.kind === "button" && message.button === "confirm") {
+            activateActive();
+            return;
+          }
+          return;
+        }
+        if (message.kind === "nav" && message.direction) {
+          moveFocus(message.direction);
+          return;
+        }
+        if (message.kind !== "button") return;
+        if (message.button === "back") {
+          const cancel = document.querySelector<HTMLElement>(
+            "[data-runner-cancel]:not([disabled])",
+          );
+          if (cancel) {
+            cancel.click();
+            return;
+          }
+          handleBackFromRunners();
+          return;
+        }
+        if (message.button === "confirm") {
+          activateActive();
+        }
+        return;
+      }
+
       if (current.route === "settings") {
         const capture = document.querySelector<HTMLElement>(
           "[data-capture-modal]",
@@ -856,7 +914,7 @@ export default function App() {
           return;
       }
     },
-    [closePanel, closeSearch, go, handleAddGame, handleBackFromAdd, handleBackFromGame],
+    [closePanel, closeSearch, go, handleAddGame, handleBackFromAdd, handleBackFromGame, handleBackFromRunners],
   );
 
   const handleStop = useCallback(() => {
@@ -952,7 +1010,7 @@ export default function App() {
       if (target.closest(".cover-grid")) setZone("grid");
       else if (
         target.closest(
-          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .settings, .addgames, .state, .error-screen",
+          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .settings, .addgames, .runners, .state, .error-screen",
         )
       ) {
         setZone("nav");
@@ -988,6 +1046,10 @@ export default function App() {
         }
       } else if (route === "add") {
         if (!focusFirst(".addgames [data-focusable]")) {
+          focusFirst();
+        }
+      } else if (route === "runners") {
+        if (!focusFirst(".runners [data-focusable]")) {
           focusFirst();
         }
       } else if (!focusFirst(".system [data-focusable]")) {
@@ -1045,7 +1107,7 @@ export default function App() {
       </a>
       <Backdrop path={backgroundPath} version={backgroundVersion} />
       <TopBar
-        route={route === "game" ? returnRoute : route}
+        route={route === "game" ? returnRoute : route === "runners" ? "system" : route}
         onRoute={(next) => {
           if (next === "settings") {
             if (stateRef.current.route === "settings") return;
@@ -1135,6 +1197,15 @@ export default function App() {
           />
         )}
 
+        {route === "runners" && (
+          <RunnersScreen
+            onBack={handleBackFromRunners}
+            onToast={pushToast}
+            lutrisRunning={environment?.lutrisRunning ?? false}
+            gameRunning={Boolean(runningGame)}
+          />
+        )}
+
         {route === "system" && (
           <System
             environment={environment}
@@ -1145,6 +1216,7 @@ export default function App() {
             onCheckVersion={handleCheckVersion}
             onOpenLutris={handleOpenLutris}
             onOpenPath={handleOpenPath}
+            onOpenRunners={handleOpenRunners}
           />
         )}
       </main>

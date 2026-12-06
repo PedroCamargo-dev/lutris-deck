@@ -1,5 +1,12 @@
 export type GlyphFamily = "xbox" | "playstation" | "switch" | "generic" | "keyboard";
-export type Route = "home" | "library" | "system" | "game" | "settings" | "add";
+export type Route =
+  | "home"
+  | "library"
+  | "system"
+  | "game"
+  | "settings"
+  | "add"
+  | "runners";
 export type Dir = "left" | "right" | "up" | "down";
 export type GlyphButton =
   | "confirm"
@@ -345,4 +352,81 @@ export interface RomImportResult {
   platform: string | null;
   id: number | null;
   error: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Runners: versões de Wine/Proton e runners delegados ao Lutris.     */
+/* ------------------------------------------------------------------ */
+
+/** Saúde de uma pasta de runner instalada. */
+export type InstallHealth = "complete" | "incomplete";
+
+/** Fase do progresso de instalação. */
+export type RunnerPhase = "checking" | "downloading" | "extracting" | "verifying";
+
+/** Resultado final de uma instalação. */
+export type RunnerDoneStatus = "success" | "cancelled" | "error";
+
+/** Jogo que usa (ou pode usar) uma versão de Wine. */
+export interface GameUsage {
+  id: number;
+  name: string;
+}
+
+/** Versão disponível (API + estado local) exibida na tela Runners. */
+export interface WineVersionInfo {
+  /** Identidade canônica: nome da pasta em `runners/wine`. */
+  folder: string;
+  version: string;
+  architecture: string;
+  url: string | null;
+  recommended: boolean;
+  installed: boolean;
+  /** `null` = não instalada; `incomplete` = pasta sem Wine executável. */
+  health: InstallHealth | null;
+  path: string | null;
+  sizeBytes: number;
+  /** Apenas jogos que nomeiam explicitamente esta pasta. */
+  usedBy: GameUsage[];
+  /** Jogos sem versão ou com sentinela (padrão/especial do Lutris). */
+  unspecifiedUsers: GameUsage[];
+}
+
+/** Runner não-Wine (gerenciado pelo Lutris, apenas listado aqui). */
+export interface OtherRunner {
+  slug: string;
+  name: string;
+  installed: boolean;
+}
+
+/** Resposta da listagem: API, versões locais e runners delegados. */
+export interface RunnerList {
+  versions: WineVersionInfo[];
+  others: OtherRunner[];
+  apiError: string | null;
+}
+
+/** Pré-voo de espaço exibido antes do modal de instalação. */
+export interface Preflight {
+  downloadBytes: number | null;
+  freeBytes: number;
+  requiredBytes: number;
+  ok: boolean;
+}
+
+/** Progresso emitido em `runner-progress` durante a instalação. */
+export interface RunnerProgress {
+  folder: string;
+  phase: RunnerPhase;
+  downloaded: number;
+  total: number;
+  percent: number;
+  message: string;
+}
+
+/** Resultado emitido em `runner-done` ao final da instalação. */
+export interface RunnerDone {
+  folder: string;
+  status: RunnerDoneStatus;
+  message: string;
 }
