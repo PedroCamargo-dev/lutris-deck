@@ -249,11 +249,24 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [ ] Teste com controles Xbox/PlayStation/Switch reais (depende do hardware).
 - [x] Migração dos ajustes do Deck para v2 preservando o mapeamento.
 
+## Marco 6 — ROM manual (concluído em 2026-12-06)
+
+- [x] Fallback **Adicionar manualmente** nas ROMs cujo hash não foi reconhecido.
+- [x] Modo **ROM/Emulador** no “Adicionar local”, sem depender de MD5.
+- [x] Catálogo das 44 plataformas de `DEFAULT_INSTALLERS` do Lutris 0.5.22 e
+      sugestão de plataforma pela extensão do arquivo.
+- [x] Cadastro manual grava a plataforma legível em `games.platform`; o fluxo
+      por hash continua como antes.
+- [x] Lista de resultados preservada ao corrigir várias ROMs na mesma importação.
+- [x] Helper Python `rom_add.py` valida arquivo, slug e plataforma; backend faz
+      backup `0600`, fsync e rollback como no fluxo local.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.
-2. O `pga.db` é somente leitura, exceto em **Adicionar local** e **Importar ROMs**:
-   essas ações exigem Lutris fechado, backup, helper do Lutris e rollback em erro.
+2. O `pga.db` é somente leitura, exceto em **Adicionar local**, **Importar ROMs**
+   e **Adicionar ROM manualmente**: essas ações exigem Lutris fechado, backup,
+   helper do Lutris e rollback em erro.
 3. Não fingir suporte: o que não é coberto abre no Lutris.
 4. O adaptador é isolado da UI e testável com fixtures.
 5. Cada marco termina rodando de verdade, não só compilando.

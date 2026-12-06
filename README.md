@@ -144,12 +144,20 @@ Na **Biblioteca → Adicionar**:
 | Windows `.exe` | Cria um YAML temporário e abre o instalador do Lutris. |
 | Script local | Executa um `.yml`/`.yaml` com `lutris -i`. |
 | Importar ROMs | Calcula MD5, consulta TOSEC/No-Intro/Redump e cria o jogo. |
-| Adicionar local | Formulário nativo (nome, runner, executável, diretório, args e prefixo). |
+| Adicionar local ou ROM de emulador | Formulário nativo para executável (Wine/Linux) ou cadastro manual de uma ROM, com plataforma sugerida pela extensão e editável. |
 
-**Importante:** “Importar ROMs” e “Adicionar local” escrevem no `pga.db` usando
-os módulos do próprio Lutris. Isso só acontece com o Lutris **fechado**, após
-backup em `~/.local/share/lutris-deck/backups/pga.db-*` (`0600`); se o helper
-falhar, o banco é restaurado. Os outros fluxos apenas delegam ao Lutris.
+**Fallback de ROM sem hash:** quando o MD5 não está no catálogo, a linha do
+resultado ganha **Adicionar manualmente**. O formulário abre por cima da lista
+(já com nome e plataforma sugeridos), usa o instalador padrão da plataforma
+(`libretro`, `pcsx2`, `dolphin`, `mame` etc.) e grava a plataforma legível em
+`games.platform`. A lista de resultados continua disponível para corrigir as
+outras ROMs sem reescanear a pasta.
+
+**Importante:** “Importar ROMs” e “Adicionar local ou ROM de emulador” escrevem
+no `pga.db` usando os módulos do próprio Lutris. Isso só acontece com o Lutris
+**fechado**, após backup em `~/.local/share/lutris-deck/backups/pga.db-*`
+(`0600`); se o helper falhar, o banco é restaurado. Os outros fluxos apenas
+delegam ao Lutris.
 
 Cada ação aparece no painel **Atividade** do hub, com sucesso ou erro. Para
 acompanhar um instalador em andamento, use **Abrir log do Lutris**.
