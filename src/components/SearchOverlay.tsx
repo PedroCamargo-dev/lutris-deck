@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Search, X } from "lucide-react";
+import { t } from "../lib/i18n";
 
 export const ROWS: string[][] = [
   ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
@@ -75,21 +76,21 @@ export function SearchOverlay({
   }, [append, backspace, onClose]);
 
   return (
-    <div className="search-overlay" role="dialog" aria-modal="true" aria-label="Buscar jogos">
+    <div className="search-overlay" role="dialog" aria-modal="true" aria-label={t("Buscar jogos")}>
       <div className="search-overlay__scrim" onClick={onClose} aria-hidden="true" />
       <div className="search-panel" ref={panelRef}>
         <div className="search-display">
           <Search size={20} strokeWidth={1.8} aria-hidden="true" />
           <span className={`search-display__value ${query ? "" : "is-empty"}`}>
-            {query || "Digite o nome do jogo"}
+            {query || t("Digite o nome do jogo")}
           </span>
           <span className="search-display__caret" aria-hidden="true" />
           <span className="search-display__count">
-            {resultCount} {resultCount === 1 ? "jogo" : "jogos"}
+            {resultCount} {resultCount === 1 ? t("jogo") : t("jogos")}
           </span>
         </div>
 
-        <div className="search-accents" aria-label="Acentos">
+        <div className="search-accents" aria-label={t("Acentos")}>
           {ACCENTS.map((letter) => (
             <button
               key={letter}
@@ -130,7 +131,7 @@ export function SearchOverlay({
             data-search-action="space"
             onClick={() => append(" ")}
           >
-            Espaço
+            {t("Espaço")}
           </button>
           <button
             type="button"
@@ -139,7 +140,7 @@ export function SearchOverlay({
             data-search-action="backspace"
             onClick={backspace}
           >
-            Apagar
+            {t("Apagar")}
           </button>
           <button
             type="button"
@@ -150,7 +151,7 @@ export function SearchOverlay({
               onChange("");
             }}
           >
-            Limpar
+            {t("Limpar")}
           </button>
           <button
             type="button"
@@ -158,21 +159,21 @@ export function SearchOverlay({
             data-focusable
             onClick={onClose}
           >
-            Buscar
+            {t("Buscar")}
           </button>
           <button
             type="button"
             className="search-key search-key--wide"
             data-focusable
             onClick={onClose}
-            aria-label="Fechar busca"
+            aria-label={t("Fechar busca")}
           >
-            <X size={16} aria-hidden="true" /> Fechar
+            <X size={16} aria-hidden="true" /> {t("Fechar")}
           </button>
         </div>
 
         <p className="search-hint">
-          D-pad/setas navegam · A digita · B fecha · X apaga · Y espaço
+          {t("D-pad/setas navegam · A digita · B fecha · X apaga · Y espaço")}
         </p>
       </div>
     </div>

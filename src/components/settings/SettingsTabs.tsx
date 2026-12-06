@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "../../lib/i18n";
 import type { LucideIcon } from "lucide-react";
 
 export function SettingsTabs<T extends string>({
@@ -14,7 +15,7 @@ export function SettingsTabs<T extends string>({
 }) {
   return (
     <div className="settings-tabs-wrap">
-      <div className="settings-tabs" role="tablist" aria-label="Seções da configuração">
+      <div className="settings-tabs" role="tablist" aria-label={t("Seções da configuração")}>
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}

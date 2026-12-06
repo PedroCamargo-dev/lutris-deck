@@ -1,4 +1,6 @@
 import { Glyph } from "./Glyph";
+import { t } from "../lib/i18n";
+import type { MessageKey } from "../lib/i18n";
 import type {
   ControllerMap,
   GlyphButton,
@@ -7,7 +9,7 @@ import type {
   Route,
 } from "../lib/types";
 
-type Hint = [GlyphButton, string];
+type Hint = [GlyphButton, MessageKey];
 
 const physicalFor = (
   controller: ControllerMap | null | undefined,
@@ -34,7 +36,7 @@ export function HintBar({
       <footer className="hintbar" data-focus-scope="off">
         <span className="hintbar__launching">
           <span className="pulse" aria-hidden="true" />
-          Preparando o jogo. O Deck solta o controle agora.
+          {t("Preparando o jogo. O Deck solta o controle agora.")}
         </span>
       </footer>
     );
@@ -101,7 +103,7 @@ export function HintBar({
           <span className="glyph glyph--sm glyph--dpad">
             <DPadGlyph />
           </span>
-          <span className="hint__label">Navegar</span>
+          <span className="hint__label">{t("Navegar")}</span>
         </span>
         {hints.map(([button, label]) => (
           <span className="hint" key={`${button}-${label}`}>
@@ -111,13 +113,13 @@ export function HintBar({
               size="sm"
               physical={physicalFor(controller, button)}
             />
-            <span className="hint__label">{label}</span>
+            <span className="hint__label">{t(label)}</span>
           </span>
         ))}
       </div>
       <div className="hintbar__end">
-        <span className="hintbar__family">{family === "keyboard" ? "Teclado e mouse" : "Controle"}</span>
-        <span className="hintbar__version">Lutris Deck · Marco 5</span>
+        <span className="hintbar__family">{family === "keyboard" ? t("Teclado e mouse") : t("Controle")}</span>
+        <span className="hintbar__version">Lutris Deck</span>
       </div>
     </footer>
   );

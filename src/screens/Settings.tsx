@@ -21,6 +21,7 @@ import { SettingsHeader } from "../components/settings/SettingsHeader";
 import { SettingsTabs } from "../components/settings/SettingsTabs";
 import { api } from "../lib/api";
 import { runnerName } from "../lib/format";
+import { t } from "../lib/i18n";
 import type {
   ConfigView,
   DeckSettings,
@@ -118,16 +119,16 @@ export const SettingsScreen = forwardRef<
 
   const tabs: Array<{ id: SettingsTab; label: string }> = game
     ? [
-        { id: "game", label: "Jogo" },
+        { id: "game", label: t("Jogo") },
         ...(gameRunner
-          ? [{ id: "runner" as SettingsTab, label: runnerName(gameRunner) ?? "Runner" }]
+          ? [{ id: "runner" as SettingsTab, label: runnerName(gameRunner) ?? t("Runner") }]
           : []),
-        { id: "system", label: "Sistema" },
+        { id: "system", label: t("Sistema") },
       ]
     : [
-        { id: "system", label: "Sistema" },
-        { id: "runner", label: "Runners" },
-        { id: "deck", label: "Deck" },
+        { id: "system", label: t("Sistema") },
+        { id: "runner", label: t("Runners") },
+        { id: "deck", label: t("Deck") },
       ];
 
   const activeKey = game
@@ -246,24 +247,24 @@ export const SettingsScreen = forwardRef<
   );
 
   const subtitle = game
-    ? "As mudanças vão apenas para o arquivo deste jogo."
+    ? t("As mudanças vão apenas para o arquivo deste jogo.")
     : tab === "system"
-      ? "Opções globais do Lutris, herdadas por todos os jogos."
+      ? t("Opções globais do Lutris, herdadas por todos os jogos.")
       : tab === "runner"
-        ? "Configuração do runner selecionado."
+        ? t("Configuração do runner selecionado.")
         : tab === "deck"
-          ? "Comportamento do Deck e dos controles."
-          : "Sistema, runners e comportamento do Deck.";
+          ? t("Comportamento do Deck e dos controles.")
+          : t("Sistema, runners e comportamento do Deck.");
 
   const headerPath = game ? game.configPath ?? undefined : activeView?.targetPath;
   const headerPathNote = game
     ? game.configPath
       ? activeView && !activeView.exists
-        ? "arquivo será criado"
+        ? t("arquivo será criado")
         : undefined
-      : "sem arquivo de configuração"
+      : t("sem arquivo de configuração")
     : activeView && !activeView.exists
-      ? "arquivo será criado"
+      ? t("arquivo será criado")
       : undefined;
 
   const runnerTrail =
@@ -287,9 +288,9 @@ export const SettingsScreen = forwardRef<
     ) : undefined;
 
   return (
-    <section className="settings" aria-label="Ajustes">
+    <section className="settings" aria-label={t("Ajustes")}>
       <SettingsHeader
-        title={game ? `${game.name} · Configuração` : "Ajustes"}
+        title={game ? t("{name} · Configuração", { name: game.name }) : t("Ajustes")}
         subtitle={subtitle}
         path={headerPath}
         pathNote={headerPathNote}
@@ -302,7 +303,7 @@ export const SettingsScreen = forwardRef<
                 data-focusable
                 disabled={schemaReloading}
                 onClick={requestSchemaReload}
-                title="Reextrai o catálogo de opções do Lutris"
+                title={t("Reextrai o catálogo de opções do Lutris")}
               >
                 <RefreshCw size={16} aria-hidden="true" />{" "}
                 {schemaReloading ? "Recarregando catálogo…" : "Recarregar catálogo"}
@@ -353,11 +354,11 @@ export const SettingsScreen = forwardRef<
       <SettingsTabs tabs={tabs} active={tab} onChange={setTab} trail={runnerTrail} />
       <div className="settings__body" data-scroll-root>
         {!schema && !schemaError && (
-          <p className="settings__status">Carregando catálogo…</p>
+          <p className="settings__status">{t("Carregando catálogo…")}</p>
         )}
         {schemaError && (
           <div className="notice notice--warning" role="status">
-            Catálogo indisponível; use o YAML bruto.
+            {t("Catálogo indisponível; use o YAML bruto.")}
           </div>
         )}
 

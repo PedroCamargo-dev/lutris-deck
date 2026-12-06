@@ -4,6 +4,7 @@ import { errorText } from "./lib/errors";
 import { formatDuration } from "./lib/format";
 import { activateActive, focusFirst, moveFocus, scrollPage } from "./lib/focus";
 import { useGameEvents, useGamepad, useKeyboard } from "./lib/gamepad";
+import { setLanguage } from "./lib/i18n";
 import { configure as configureSounds, play as playSound } from "./lib/sounds";
 import type {
   DeckSettings,
@@ -153,6 +154,7 @@ export default function App() {
       ]);
       setEnvironment(env);
       setHome(homeData);
+      setLanguage(settings?.language ?? "pt-BR");
       setDeckSettings(settings);
       applyDeckAppearance(settings);
       if (env.gamepad.family) setFamily(normalizeFamily(env.gamepad.family));

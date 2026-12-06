@@ -1,3 +1,4 @@
+import { getLanguage, t } from "./i18n";
 import type { Game } from "./types";
 
 const runners: Record<string, string> = {
@@ -24,8 +25,8 @@ const services: Record<string, string> = {
 };
 
 export function formatPlaytime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return "Nunca jogado";
-  if (seconds < 60) return "menos de 1 min";
+  if (!Number.isFinite(seconds) || seconds <= 0) return t("Nunca jogado");
+  if (seconds < 60) return t("menos de 1 min");
   const totalMinutes = Math.round(seconds / 60);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
@@ -35,11 +36,12 @@ export function formatPlaytime(seconds: number): string {
 }
 
 export function formatLastPlayed(epoch: number | null | undefined): string {
-  if (!epoch) return "Nunca jogado";
+  if (!epoch) return t("Nunca jogado");
   const diff = Date.now() / 1000 - epoch;
-  if (diff < 0) return "Agora";
-  if (diff < 60) return "Agora";
-  const relative = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
+  if (diff < 0) return t("Agora");
+  if (diff < 60) return t("Agora");
+  const locale = getLanguage() === "en-US" ? "en-US" : "pt-BR";
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   if (diff < 3600) return capitalise(relative.format(-Math.round(diff / 60), "minute"));
   if (diff < 86_400) return capitalise(relative.format(-Math.round(diff / 3600), "hour"));
   if (diff < 86_400 * 30) return capitalise(relative.format(-Math.round(diff / 86_400), "day"));
@@ -64,9 +66,9 @@ export function runnerName(runner: string | null | undefined): string | null {
 }
 
 export function runnerLabel(game: Game): string {
-  if (game.service) return services[game.service] ?? "Serviço";
+  if (game.service) return services[game.service] ?? t("Serviço");
   if (game.runner) return runnerName(game.runner) ?? game.runner;
-  return "Sem runner";
+  return t("Sem runner");
 }
 
 export function serviceLabel(service: string | null | undefined): string | null {
@@ -90,7 +92,7 @@ export function serviceKey(game: Game): string | null {
 
 export function platformLabel(game: Game): string | null {
   if (game.platform) return game.platform;
-  if (game.service) return services[game.service] ?? "Serviço";
+  if (game.service) return services[game.service] ?? t("Serviço");
   return null;
 }
 

@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
+import { t } from "../lib/i18n";
 
 export function ConfirmModal({
   title,
   message,
-  confirmLabel = "Confirmar",
-  cancelLabel = "Cancelar",
+  confirmLabel = t("Confirmar"),
+  cancelLabel = t("Cancelar"),
   tone = "normal",
   busy,
   onConfirm,

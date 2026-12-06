@@ -290,18 +290,27 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] `SessionStats` com `syncedMs`/`pendingMs`; painel em Ajustes e detalhes
       no GamePage.
 
-### 7.3 — i18n (planejado; 0.8.0)
+### 7.3 — i18n base (concluído em 2026-12-06; 0.8.0)
 
-- [ ] Dicionário tipado pt-BR/inglês, `format.ts` com `t`, settings v3.
-- [ ] UI inteira traduzida; dados do Lutris (nomes de gênero) permanecem no
-      idioma de origem.
+- [x] Dicionário tipado (`ptBR` → `MessageKey`, `enUS` obrigatório) e `t()`.
+- [x] Settings v3 com `language` (`pt-BR` padrão), migração 1/2 → 3.
+- [x] Seletor de idioma em **Deck → Aparência e som**, aplicado na hora.
+- [x] `format.ts`, `errorText` e labels de controle seguem o idioma.
+- [x] Shell, Home, Biblioteca, Jogo, busca, painéis, DeckPane e estados
+      traduzidos.
+
+### 7.4 — i18n restante (planejado)
+
+- [ ] Editor de configuração (`ConfigPane`, diff, histórico, YAML bruto).
+- [ ] Adicionar jogos/ROMs, Runners e Sistema.
+- [ ] `scripts/check-i18n.mjs` no CI para impedir strings PT fora do dicionário.
 
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.
-2. O `pga.db` é somente leitura, exceto em **Adicionar local**, **Importar ROMs**
-   e **Adicionar ROM manualmente**: essas ações exigem Lutris fechado, backup,
-   helper do Lutris e rollback em erro.
+2. O `pga.db` é somente leitura, exceto em **Adicionar local**, **Importar ROMs**,
+   **Adicionar ROM manualmente** e **Sincronizar tempo do Deck**: essas ações
+   exigem Lutris fechado, backup, helper do Lutris e rollback em erro.
 3. Não fingir suporte: o que não é coberto abre no Lutris.
 4. O adaptador é isolado da UI e testável com fixtures.
 5. Cada marco termina rodando de verdade, não só compilando.

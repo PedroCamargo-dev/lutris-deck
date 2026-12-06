@@ -64,8 +64,11 @@ function normalizeDeckSettings(value: unknown): DeckSettings | null {
     behavior?: unknown;
     theme?: unknown;
     sounds?: { enabled?: unknown };
+    language?: unknown;
   };
-  if (candidate.version !== 1 && candidate.version !== 2) return null;
+  if (candidate.version !== 1 && candidate.version !== 2 && candidate.version !== 3) {
+    return null;
+  }
   if (!candidate.controller || typeof candidate.controller !== "object") return null;
   if (!candidate.behavior || typeof candidate.behavior !== "object") return null;
 
@@ -76,6 +79,7 @@ function normalizeDeckSettings(value: unknown): DeckSettings | null {
     behavior: candidate.behavior as DeckSettings["behavior"],
     theme: candidate.theme === "light" ? "light" : base.theme,
     sounds: { enabled: Boolean(candidate.sounds?.enabled) },
+    language: candidate.language === "en-US" ? "en-US" : "pt-BR",
   };
 }
 

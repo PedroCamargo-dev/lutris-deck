@@ -17,7 +17,7 @@ use gilrs::Button;
 use lutris_core::{LutrisError, Result};
 use serde::{Deserialize, Serialize};
 
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 const FILE_MODE: u32 = 0o600;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +30,18 @@ pub struct DeckSettings {
     pub theme: Theme,
     #[serde(default)]
     pub sounds: SoundSettings,
+    #[serde(default)]
+    pub language: Language,
+}
+
+/// Idioma da interface. Padrão: português do Brasil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    #[serde(rename = "pt-BR")]
+    PtBr,
+    #[serde(rename = "en-US")]
+    EnUs,
 }
 
 /// Tema visual do Deck. O padrão é o escuro original.
@@ -160,6 +172,7 @@ pub fn default_settings() -> DeckSettings {
         },
         theme: Theme::Dark,
         sounds: SoundSettings::default(),
+        language: Language::default(),
     }
 }
 
@@ -201,9 +214,16 @@ fn migrate(value: serde_json::Value) -> Option<DeckSettings> {
                 behavior: v1.behavior,
                 theme: Theme::Dark,
                 sounds: SoundSettings::default(),
+                language: Language::default(),
             })
         }
-        Some(2) => serde_json::from_value(value).ok(),
+        Some(2) => {
+            let mut settings: DeckSettings = serde_json::from_value(value).ok()?;
+            settings.version = SETTINGS_VERSION;
+            settings.language = Language::default();
+            Some(settings)
+        }
+        Some(3) => serde_json::from_value(value).ok(),
         _ => None,
     }
 }
@@ -453,13 +473,28 @@ mod tests {
         std::fs::write(&path, serde_json::to_vec(&v1).unwrap()).unwrap();
 
         let settings = load_from(&path);
-        assert_eq!(settings.version, 2);
+        assert_eq!(settings.version, 3);
         assert_eq!(settings.controller.confirm, PhysicalButton::East);
         assert_eq!(settings.controller.back, PhysicalButton::South);
         assert!(settings.behavior.reduce_motion);
         assert!(!settings.behavior.confirm_destructive);
         assert_eq!(settings.theme, Theme::Dark);
         assert!(!settings.sounds.enabled);
+        assert_eq!(settings.language, Language::PtBr);
+    }
+
+    #[test]
+    fn migrates_v2_adding_language_without_touching_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut value = serde_json::to_value(default_settings()).unwrap();
+        value["version"] = 2.into();
+        value.as_object_mut().unwrap().remove("language");
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+
+        let settings = load_from(&path);
+        assert_eq!(settings.version, 3);
+        assert_eq!(settings.language, Language::PtBr);
     }
 
     #[test]
@@ -467,7 +502,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         let mut value = serde_json::to_value(default_settings()).unwrap();
-        value["version"] = 3.into();
+        value["version"] = 4.into();
         std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
         let before = std::fs::read(&path).unwrap();
 

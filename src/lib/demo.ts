@@ -776,7 +776,7 @@ export const demoJournal: Record<string, JournalEntry[]> = {
 };
 
 export const DEFAULT_DECK_SETTINGS: DeckSettings = {
-  version: 2,
+  version: 3,
   controller: {
     confirm: "south",
     back: "east",
@@ -792,6 +792,7 @@ export const DEFAULT_DECK_SETTINGS: DeckSettings = {
   behavior: { confirmDestructive: true, reduceMotion: false },
   theme: "dark",
   sounds: { enabled: false },
+  language: "pt-BR",
 };
 
 export const demoDeckSettings: DeckSettings = structuredClone(DEFAULT_DECK_SETTINGS);

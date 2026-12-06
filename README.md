@@ -12,7 +12,7 @@ por runner e por jogo) com diff, backup, journal e undo.
 
 ---
 
-## O que já funciona (Marcos 1 a 7.2)
+## O que já funciona (Marcos 1 a 7.3)
 
 - **Leitura da biblioteca real** em `pga.db`, sempre em modo somente leitura.
 - **Detecção de caminhos** espelhando o Lutris 0.5.22:
@@ -223,6 +223,20 @@ as demais. O `Game.playtimeSeconds` agora converte corretamente **horas →
 segundos** para a UI. Um `flock` único serializa add local, add ROM, importação
 e sync.
 
+## Idioma (Marco 7.3)
+
+Em **Ajustes → Deck → Aparência e som → Idioma** você alterna entre
+**Português (Brasil)** (padrão) e **English (US)**. A escolha vai para o
+`settings.json` (schema v3), sobrevive ao reinício e vale na hora.
+
+A base é um dicionário tipado: `ptBR` é a fonte de `MessageKey` e `enUS` precisa
+cobrir todas as chaves, senão o build quebra. `formatPlaytime`,
+`formatLastPlayed`, `errorText` e os labels de controle também seguem o idioma.
+Nesta release a tradução cobre **shell, Home, Biblioteca, Jogo, busca, painéis,
+Ajustes do Deck e estados**; o editor de configuração, Adicionar, Runners e
+Sistema ficam para a 7.4. Nomes de jogos, gêneros e runners vindos do Lutris
+não são traduzidos.
+
 ## Tema, sons e performance (Marco 5)
 
 Em **Ajustes → Deck → Aparência e som**:
@@ -254,7 +268,8 @@ precisam ser validados na janela nativa.
 ## O que ainda não existe (honesto)
 
 - **Flatpak** (decidido fora do Marco 5; AppImage/DEB/RPM já existem).
-- **i18n** e **modo sessão no login manager**.
+- **i18n do editor de configuração, Adicionar, Runners e Sistema** (7.4) e
+  **modo sessão no login manager**.
 - Atalho global “segurar Guide” no Wayland. Exige portal GlobalShortcuts ou
   regra udev/`input`.
 - Instaladores interativos: o Deck entrega a janela ao Lutris e retoma depois.
@@ -499,6 +514,7 @@ lutris-deck/
    — 0.4.0. Flatpak, gênero, i18n, modo sessão e Guide no Wayland ficaram fora.
 6. ~~Marco 7.1: filtro por gênero com cache do lutris.net~~ — 0.6.0.
 7. ~~Marco 7.2: sincronizar playtime com ledger, backup e rollback~~ — 0.7.0.
-8. Próximos passos: Marco 7.3 (i18n pt-BR/inglês), depois Flatpak/Flathub e
-   modo sessão. Roteiro completo em
+8. ~~Marco 7.3: base i18n pt-BR/inglês + telas principais~~ — 0.8.0.
+9. Próximos passos: Marco 7.4 (i18n do editor de configuração, Adicionar,
+   Runners e Sistema), depois Flatpak/Flathub e modo sessão. Roteiro completo em
    `docs/superpowers/specs/2026-12-06-marco-7-biblioteca-dados-i18n-design.md`.

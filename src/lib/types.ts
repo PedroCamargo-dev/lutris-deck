@@ -60,12 +60,16 @@ export interface SoundSettings {
   enabled: boolean;
 }
 
+/** Idiomas suportados pela interface. */
+export type Language = "pt-BR" | "en-US";
+
 export interface DeckSettings {
   version: number;
   controller: ControllerMap;
   behavior: BehaviorSettings;
   theme: Theme;
   sounds: SoundSettings;
+  language: Language;
 }
 
 /** Intent one-shot da Home para abrir a Biblioteca já filtrada. */

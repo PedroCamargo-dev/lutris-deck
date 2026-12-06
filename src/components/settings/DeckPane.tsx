@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { ACTION_LABELS, PHYSICAL_LABELS } from "../../lib/controller";
+import { actionLabel, physicalLabel } from "../../lib/controller";
 import { errorText } from "../../lib/errors";
 import { formatDuration, formatPlaytime } from "../../lib/format";
+import { setLanguage, t } from "../../lib/i18n";
 import { configure as configureSounds, test as testSound } from "../../lib/sounds";
 import type {
   BehaviorSettings,
   ControllerMap,
   DeckSettings,
+  Language,
   PhysicalButton,
   PlaytimePreview,
   PlaytimeSyncResult,
@@ -43,10 +45,7 @@ const PHYSICAL_ORDER: PhysicalButton[] = [
   "rt",
 ];
 
-const PHYSICAL_CHOICES = PHYSICAL_ORDER.map((value) => ({
-  value,
-  label: PHYSICAL_LABELS[value],
-}));
+
 
 function SkeletonRows() {
   return (
@@ -83,6 +82,10 @@ export function DeckPane({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [preview, setPreview] = useState<PlaytimePreview[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const physicalChoices = PHYSICAL_ORDER.map((value) => ({
+    value,
+    label: physicalLabel(value),
+  }));
 
   const captureBaseline = useRef(0);
   const capturePanel = useRef<HTMLDivElement>(null);
@@ -93,6 +96,7 @@ export function DeckPane({
     api
       .deckSettings()
       .then((loaded) => {
+        setLanguage(loaded.language);
         setSettings(loaded);
       })
       .catch((cause) => {
@@ -115,17 +119,18 @@ export function DeckPane({
       setSaving(true);
       try {
         const saved = await api.saveDeckSettings(next);
+        setLanguage(saved.language);
         setSettings(saved);
         onSaved(saved);
         onToast({
           tone: "success",
-          title: successTitle ?? "Ajuste do Deck salvo",
+          title: successTitle ?? t("Ajuste do Deck salvo"),
         });
       } catch (cause) {
         setSettings(previous);
         onToast({
           tone: "danger",
-          title: "Não foi possível salvar o ajuste",
+          title: t("Não foi possível salvar o ajuste"),
           detail: errorText(cause),
         });
       } finally {
@@ -154,7 +159,7 @@ export function DeckPane({
       const next: DeckSettings = { ...settings, controller };
       void save(
         next,
-        owner ? `Trocado com ${ACTION_LABELS[owner]}` : undefined,
+        owner ? `Trocado com ${actionLabel(owner)}` : undefined,
       );
     },
     [save, settings],
@@ -243,10 +248,15 @@ export function DeckPane({
   const chooseTheme = useCallback(
     (theme: Theme) => {
       if (!settings || saving || settings.theme === theme) return;
-      void save(
-        { ...settings, theme },
-        theme === "light" ? "Tema claro ativado" : "Tema escuro ativado",
-      );
+      void save({ ...settings, theme }, t("Ajuste do Deck salvo"));
+    },
+    [save, saving, settings],
+  );
+
+  const chooseLanguage = useCallback(
+    (language: Language) => {
+      if (!settings || saving || settings.language === language) return;
+      void save({ ...settings, language }, t("Ajuste do Deck salvo"));
     },
     [save, saving, settings],
   );
@@ -258,7 +268,7 @@ export function DeckPane({
     if (enabled) testSound();
     void save(
       { ...settings, sounds: { enabled } },
-      enabled ? "Sons ligados" : "Sons desligados",
+      enabled ? t("Sons ligados") : t("Sons desligados"),
     );
   }, [save, saving, settings]);
 
@@ -278,7 +288,7 @@ export function DeckPane({
       setPreviewOpen(false);
       onToast({
         tone: "danger",
-        title: "Não foi possível calcular a prévia",
+        title: t("Não foi possível calcular a prévia"),
         detail: errorText(cause),
       });
     } finally {
@@ -295,22 +305,25 @@ export function DeckPane({
       if (result.sessions === 0) {
         onToast({
           tone: "success",
-          title: "Nada novo para sincronizar",
+          title: t("Nada novo para sincronizar"),
           detail: result.skippedSessions
-            ? `${result.skippedSessions} sessão(ões) de jogos removidos foram ignoradas.`
+            ? t("{count} sessão(ões) de jogos removidos foram ignoradas.", { count: result.skippedSessions })
             : undefined,
         });
       } else {
         onToast({
           tone: "success",
-          title: `${result.sessions} sessão(ões) sincronizadas`,
-          detail: `${formatDuration(result.addedMs)} em ${result.games} jogo(s).`,
+          title: t("{count} sessão(ões) sincronizadas", { count: result.sessions }),
+          detail: t("{duration} em {games} jogo(s).", {
+            duration: formatDuration(result.addedMs),
+            games: result.games,
+          }),
         });
       }
     } catch (cause) {
       onToast({
         tone: "danger",
-        title: "Não foi possível sincronizar o tempo",
+        title: t("Não foi possível sincronizar o tempo"),
         detail: errorText(cause),
       });
     } finally {
@@ -324,7 +337,7 @@ export function DeckPane({
   if (loading && !settings) {
     return (
       <div className="deck-pane" aria-busy="true">
-        <p className="deck-pane__status">Carregando ajustes do Deck…</p>
+        <p className="deck-pane__status">{t("Carregando ajustes do Deck…")}</p>
         <SkeletonRows />
       </div>
     );
@@ -334,7 +347,7 @@ export function DeckPane({
     return (
       <div className="deck-pane">
         <div className="notice notice--warning" role="status">
-          Não foi possível carregar os ajustes do Deck. {error}
+          {t("Não foi possível carregar os ajustes do Deck.")} {error}
         </div>
         <button
           type="button"
@@ -342,7 +355,7 @@ export function DeckPane({
           data-focusable
           onClick={load}
         >
-          Tentar de novo
+          {t("Tentar de novo")}
         </button>
       </div>
     );
@@ -354,13 +367,10 @@ export function DeckPane({
 
   return (
     <div className="deck-pane" aria-busy={saving || undefined}>
-      <section className="deck-section" aria-label="Controle">
+      <section className="deck-section" aria-label={t("Controle")}>
         <div className="deck-section__head">
-          <h2>Controle</h2>
-          <p>
-            Escolha qual botão físico dispara cada ação. O Guide fica fixo e não
-            pode ser remapeado.
-          </p>
+          <h2>{t("Controle")}</h2>
+          <p>{t("Escolha qual botão físico dispara cada ação. O Guide fica fixo e não pode ser remapeado.")}</p>
         </div>
 
         <div className="deck-list">
@@ -369,9 +379,9 @@ export function DeckPane({
             return (
               <div className="deck-row" key={action}>
                 <div className="deck-row__text">
-                  <span className="deck-row__title">{ACTION_LABELS[action]}</span>
+                  <span className="deck-row__title">{actionLabel(action)}</span>
                   <span className="deck-row__physical">
-                    {PHYSICAL_LABELS[physical]}
+                    {physicalLabel(physical)}
                   </span>
                 </div>
                 <div className="deck-row__actions">
@@ -382,7 +392,7 @@ export function DeckPane({
                     disabled={saving}
                     onClick={() => startCapture(action)}
                   >
-                    Capturar
+                    {t("Capturar")}
                   </button>
                   <button
                     type="button"
@@ -391,7 +401,7 @@ export function DeckPane({
                     disabled={saving}
                     onClick={() => openList(action)}
                   >
-                    Escolher na lista
+                    {t("Escolher na lista")}
                   </button>
                 </div>
               </div>
@@ -400,27 +410,27 @@ export function DeckPane({
         </div>
       </section>
 
-      <section className="deck-section" aria-label="Comportamento">
+      <section className="deck-section" aria-label={t("Comportamento")}>
         <div className="deck-section__head">
-          <h2>Comportamento</h2>
-          <p>Estes ajustes salvam na hora, sem botão de confirmar.</p>
+          <h2>{t("Comportamento")}</h2>
+          <p>{t("Estes ajustes salvam na hora, sem botão de confirmar.")}</p>
         </div>
 
         <div className="deck-list">
           <div className="deck-row deck-row--behavior">
             <div className="deck-row__text">
               <span className="deck-row__title">
-                Confirmar antes de desinstalar
+                {t("Confirmar antes de desinstalar")}
               </span>
               <span className="deck-row__help">
-                Abre uma confirmação antes de chamar o Lutris para desinstalar.
+                {t("Abre uma confirmação antes de chamar o Lutris para desinstalar.")}
               </span>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={settings.behavior.confirmDestructive}
-              aria-label="Confirmar antes de desinstalar"
+              aria-label={t("Confirmar antes de desinstalar")}
               className={`deck-switch ${
                 settings.behavior.confirmDestructive ? "is-on" : ""
               }`}
@@ -432,23 +442,23 @@ export function DeckPane({
                 <span className="deck-switch__thumb" />
               </span>
               <span className="deck-switch__label">
-                {settings.behavior.confirmDestructive ? "Ligado" : "Desligado"}
+                {settings.behavior.confirmDestructive ? t("Ligado") : t("Desligado")}
               </span>
             </button>
           </div>
 
           <div className="deck-row deck-row--behavior">
             <div className="deck-row__text">
-              <span className="deck-row__title">Reduzir movimento</span>
+              <span className="deck-row__title">{t("Reduzir movimento")}</span>
               <span className="deck-row__help">
-                Remove transições e animações do Deck.
+                {t("Remove transições e animações do Deck.")}
               </span>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={settings.behavior.reduceMotion}
-              aria-label="Reduzir movimento"
+              aria-label={t("Reduzir movimento")}
               className={`deck-switch ${
                 settings.behavior.reduceMotion ? "is-on" : ""
               }`}
@@ -460,25 +470,25 @@ export function DeckPane({
                 <span className="deck-switch__thumb" />
               </span>
               <span className="deck-switch__label">
-                {settings.behavior.reduceMotion ? "Ligado" : "Desligado"}
+                {settings.behavior.reduceMotion ? t("Ligado") : t("Desligado")}
               </span>
             </button>
           </div>
         </div>
       </section>
 
-      <section className="deck-section" aria-label="Aparência e som">
+      <section className="deck-section" aria-label={t("Aparência e som")}>
         <div className="deck-section__head">
-          <h2>Aparência e som</h2>
-          <p>Estes ajustes também salvam na hora.</p>
+          <h2>{t("Aparência e som")}</h2>
+          <p>{t("Estes ajustes também salvam na hora.")}</p>
         </div>
 
         <div className="deck-list">
           <div className="deck-row">
             <div className="deck-row__text">
-              <span className="deck-row__title">Tema</span>
+              <span className="deck-row__title">{t("Tema")}</span>
               <span className="deck-row__help">
-                Papel quente para ambientes claros; o escuro é o padrão.
+                {t("Papel quente para ambientes claros; o escuro é o padrão.")}
               </span>
             </div>
             <div className="deck-row__actions">
@@ -491,7 +501,7 @@ export function DeckPane({
                 disabled={saving}
                 onClick={() => chooseTheme("dark")}
               >
-                Escuro
+                {t("Escuro")}
               </button>
               <button
                 type="button"
@@ -502,16 +512,49 @@ export function DeckPane({
                 disabled={saving}
                 onClick={() => chooseTheme("light")}
               >
-                Claro
+                {t("Claro")}
               </button>
             </div>
           </div>
 
           <div className="deck-row">
             <div className="deck-row__text">
-              <span className="deck-row__title">Sons de navegação</span>
+              <span className="deck-row__title">{t("Idioma")}</span>
               <span className="deck-row__help">
-                Foco, confirmar, voltar e erro. Desligado por padrão.
+                {t("Muda a interface na hora.")}
+              </span>
+            </div>
+            <div className="deck-row__actions">
+              <button
+                type="button"
+                className={`btn btn--sm ${
+                  settings.language === "pt-BR" ? "btn--primary" : "btn--ghost"
+                }`}
+                data-focusable
+                disabled={saving}
+                onClick={() => chooseLanguage("pt-BR")}
+              >
+                {t("Português (Brasil)")}
+              </button>
+              <button
+                type="button"
+                className={`btn btn--sm ${
+                  settings.language === "en-US" ? "btn--primary" : "btn--ghost"
+                }`}
+                data-focusable
+                disabled={saving}
+                onClick={() => chooseLanguage("en-US")}
+              >
+                {t("English (US)")}
+              </button>
+            </div>
+          </div>
+
+          <div className="deck-row">
+            <div className="deck-row__text">
+              <span className="deck-row__title">{t("Sons de navegação")}</span>
+              <span className="deck-row__help">
+                {t("Foco, confirmar, voltar e erro. Desligado por padrão.")}
               </span>
             </div>
             <div className="deck-row__actions">
@@ -519,7 +562,7 @@ export function DeckPane({
                 type="button"
                 role="switch"
                 aria-checked={settings.sounds.enabled}
-                aria-label="Sons de navegação"
+                aria-label={t("Sons de navegação")}
                 className={`deck-switch ${
                   settings.sounds.enabled ? "is-on" : ""
                 }`}
@@ -531,7 +574,7 @@ export function DeckPane({
                   <span className="deck-switch__thumb" />
                 </span>
                 <span className="deck-switch__label">
-                  {settings.sounds.enabled ? "Ligado" : "Desligado"}
+                  {settings.sounds.enabled ? t("Ligado") : t("Desligado")}
                 </span>
               </button>
               <button
@@ -541,30 +584,27 @@ export function DeckPane({
                 disabled={saving || !settings.sounds.enabled}
                 onClick={playTest}
               >
-                Testar som
+                {t("Testar som")}
               </button>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="deck-section" aria-label="Tempo jogado">
+      <section className="deck-section" aria-label={t("Tempo jogado")}>
         <div className="deck-section__head">
-          <h2>Tempo jogado</h2>
-          <p>
-            O Deck registra as sessões que lançou. Sincronizar grava esse tempo
-            no <code>pga.db</code> do Lutris, com backup e transação.
-          </p>
+          <h2>{t("Tempo jogado")}</h2>
+          <p>{t("O Deck registra as sessões que lançou. Sincronizar grava esse tempo no pga.db do Lutris, com backup e transação.")}</p>
         </div>
 
         <div className="deck-list">
           <div className="deck-row">
             <div className="deck-row__text">
-              <span className="deck-row__title">Sincronizar tempo do Deck</span>
+              <span className="deck-row__title">{t("Sincronizar tempo do Deck")}</span>
               <span className="deck-row__help">
                 {playtimeBlocked
-                  ? "Feche o Lutris e o jogo para liberar a sincronização."
-                  : "Manual, com prévia e confirmação. Nunca roda sozinho."}
+                  ? t("Feche o Lutris e o jogo para liberar a sincronização.")
+                  : t("Manual, com prévia e confirmação. Nunca roda sozinho.")}
               </span>
             </div>
             <div className="deck-row__actions">
@@ -575,7 +615,7 @@ export function DeckPane({
                 disabled={saving || syncing || playtimeBlocked}
                 onClick={() => void openPlaytimePreview()}
               >
-                Ver prévia…
+                {t("Ver prévia…")}
               </button>
             </div>
           </div>
@@ -583,14 +623,12 @@ export function DeckPane({
       </section>
 
       <p className="deck-note">
-        Guide continua fixo: segure para voltar ao jogo. O mapeamento vale na
-        hora, sem reiniciar. Tema, sons e desempenho fazem parte do Marco 5;
-        i18n fica para depois.
+        {t("Guide continua fixo: segure para voltar ao jogo. O mapeamento vale na hora, sem reiniciar. Tema, sons, tempo e idioma salvam sem reiniciar.")}
       </p>
 
       {saving && (
         <p className="deck-pane__saving" role="status">
-          Salvando…
+          {t("Salvando…")}
         </p>
       )}
 
@@ -600,7 +638,7 @@ export function DeckPane({
           data-capture-modal
           role="dialog"
           aria-modal="true"
-          aria-label={`Capturar ${ACTION_LABELS[capturing]}`}
+          aria-label={t("Capturar {action}", { action: actionLabel(capturing) })}
         >
           <div
             className="modal-overlay__scrim"
@@ -610,10 +648,10 @@ export function DeckPane({
           <div className="modal-panel deck-capture" ref={capturePanel}>
             <header className="modal-head">
               <h2 className="modal-title">
-                Capturar {ACTION_LABELS[capturing]}
+                {t("Capturar {action}", { action: actionLabel(capturing) })}
               </h2>
               <p className="modal-message">
-                Pressione qualquer botão do controle (A/B, LB/RB, Start…).
+                {t("Pressione qualquer botão do controle (A/B, LB/RB, Start…).")}
               </p>
             </header>
 
@@ -625,7 +663,7 @@ export function DeckPane({
                 data-modal-close
                 onClick={() => setCapturing(null)}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
             </div>
           </div>
@@ -634,8 +672,8 @@ export function DeckPane({
 
       {listAction && (
         <ChoiceModal
-          title={`Botão para ${ACTION_LABELS[listAction]}`}
-          choices={PHYSICAL_CHOICES}
+          title={t("Botão para {action}", { action: actionLabel(listAction) })}
+          choices={physicalChoices}
           current={settings.controller[listAction]}
           onPick={pickPhysical}
           onClose={() => setListAction(null)}
@@ -647,7 +685,7 @@ export function DeckPane({
           className="modal-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Prévia da sincronização"
+          aria-label={t("Prévia da sincronização")}
         >
           <div
             className="modal-overlay__scrim"
@@ -656,26 +694,25 @@ export function DeckPane({
           />
           <div className="modal-panel playtime-preview">
             <header className="modal-head">
-              <h2 className="modal-title">Prévia da sincronização</h2>
+              <h2 className="modal-title">{t("Prévia da sincronização")}</h2>
               <p className="modal-message">
-                O tempo do Deck será somado ao tempo que o Lutris já registra.
-                Um backup do <code>pga.db</code> é criado antes.
+                {t("O tempo do Deck será somado ao tempo que o Lutris já registra. Um backup do pga.db é criado antes.")}
               </p>
             </header>
 
             {previewLoading ? (
-              <p className="modal-hint">Calculando…</p>
+              <p className="modal-hint">{t("Calculando…")}</p>
             ) : preview.length === 0 ? (
               <p className="modal-hint">
-                Nenhuma sessão pendente. Nada será escrito no banco.
+                {t("Nenhuma sessão pendente. Nada será escrito no banco.")}
               </p>
             ) : (
               <div className="playtime-preview__table" role="table">
                 <div className="playtime-preview__row playtime-preview__row--head" role="row">
-                  <span role="columnheader">Jogo</span>
-                  <span role="columnheader">No Lutris</span>
-                  <span role="columnheader">Do Deck</span>
-                  <span role="columnheader">Depois</span>
+                  <span role="columnheader">{t("Jogo")}</span>
+                  <span role="columnheader">{t("No Lutris")}</span>
+                  <span role="columnheader">{t("Do Deck")}</span>
+                  <span role="columnheader">{t("Depois")}</span>
                 </div>
                 {preview.map((row) => (
                   <div className="playtime-preview__row" role="row" key={row.gameId}>
@@ -686,7 +723,7 @@ export function DeckPane({
                   </div>
                 ))}
                 <div className="playtime-preview__row playtime-preview__row--total" role="row">
-                  <span role="cell">Total pendente</span>
+                  <span role="cell">{t("Total pendente")}</span>
                   <span role="cell" />
                   <span role="cell">{formatDuration(totalPending)}</span>
                   <span role="cell" />
@@ -703,7 +740,7 @@ export function DeckPane({
                 disabled={syncing}
                 onClick={() => setPreviewOpen(false)}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="button"
@@ -712,7 +749,7 @@ export function DeckPane({
                 disabled={syncing || previewLoading || preview.length === 0}
                 onClick={() => void confirmPlaytimeSync()}
               >
-                {syncing ? "Sincronizando…" : "Sincronizar"}
+                {syncing ? t("Sincronizando…") : t("Sincronizar")}
               </button>
             </div>
           </div>

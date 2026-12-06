@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Choice } from "../../lib/types";
+import { t } from "../../lib/i18n";
 import { formatValue } from "../../lib/settings-draft";
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -70,12 +71,12 @@ export function ChoiceModal({
                 onClick={() => onPick(choice.value)}
               >
                 <span className="choice-option__label">{choice.label}</span>
-                {selected && <span className="choice-option__current">atual</span>}
+                {selected && <span className="choice-option__current">{t("atual")}</span>}
               </button>
             );
           })}
           {choices.length === 0 && (
-            <p className="modal-hint">Nenhuma escolha disponível.</p>
+            <p className="modal-hint">{t("Nenhuma escolha disponível.")}</p>
           )}
           {allowCustom && (
             <button
@@ -84,13 +85,13 @@ export function ChoiceModal({
               data-focusable
               onClick={onCustom}
             >
-              <span className="choice-option__label">Personalizado…</span>
+              <span className="choice-option__label">{t("Personalizado…")}</span>
             </button>
           )}
         </div>
 
         <p className="modal-hint">
-          O valor atual aparece marcado. {formatValue(current)}.
+          {t("O valor atual aparece marcado. {value}.", { value: formatValue(current) })}
         </p>
 
         <div className="modal-actions">
@@ -101,7 +102,7 @@ export function ChoiceModal({
             data-modal-close
             onClick={onClose}
           >
-            Cancelar
+            {t("Cancelar")}
           </button>
         </div>
       </div>

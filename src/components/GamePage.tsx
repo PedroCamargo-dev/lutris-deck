@@ -17,6 +17,7 @@ import {
   runnerLabel,
   serviceLabel,
 } from "../lib/format";
+import { t } from "../lib/i18n";
 import type { Game, SessionStats } from "../lib/types";
 import { gradientFor, hasWideBanner, initials } from "../lib/visual";
 
@@ -73,7 +74,7 @@ export function GamePage({
           data-focusable
           onClick={onBack}
         >
-          <ArrowLeft size={16} aria-hidden="true" /> Voltar
+          <ArrowLeft size={16} aria-hidden="true" /> {t("Voltar")}
         </button>
 
         <div className="game-page__hero">
@@ -90,9 +91,9 @@ export function GamePage({
             <p className="game-page__meta">{gameMeta(game).join(" · ")}</p>
             <div className="game-page__chips">
               <span className={`chip ${game.installed ? "chip--state" : ""}`}>
-                {game.installed ? "Instalado" : "Não instalado"}
+                {game.installed ? t("Instalado") : t("Não instalado")}
               </span>
-              {game.favorite && <span className="chip">Favorito</span>}
+              {game.favorite && <span className="chip">{t("Favorito")}</span>}
               {service && <span className="chip">{service}</span>}
             </div>
             <div className="game-page__actions">
@@ -104,7 +105,7 @@ export function GamePage({
                 disabled={!game.installed}
               >
                 <Play size={18} fill="currentColor" aria-hidden="true" />
-                {game.installed ? "Jogar" : "Não instalado"}
+                {game.installed ? t("Jogar") : t("Não instalado")}
               </button>
               <button
                 type="button"
@@ -112,7 +113,7 @@ export function GamePage({
                 data-focusable
                 onClick={() => onChangeCover(game)}
               >
-                <Image size={17} aria-hidden="true" /> Trocar capa
+                <Image size={17} aria-hidden="true" /> {t("Trocar capa")}
               </button>
               <button
                 type="button"
@@ -120,7 +121,7 @@ export function GamePage({
                 data-focusable
                 onClick={() => onFetchIgdb(game)}
               >
-                <Download size={17} aria-hidden="true" /> Baixar capa do IGDB
+                <Download size={17} aria-hidden="true" /> {t("Baixar capa do IGDB")}
               </button>
               <button
                 type="button"
@@ -128,7 +129,7 @@ export function GamePage({
                 data-focusable
                 onClick={onOpenLutris}
               >
-                <ExternalLink size={17} aria-hidden="true" /> Abrir no Lutris
+                <ExternalLink size={17} aria-hidden="true" /> {t("Abrir no Lutris")}
               </button>
             </div>
           </div>
@@ -137,53 +138,55 @@ export function GamePage({
 
       <div className="game-page__body">
         <section className="game-page__section">
-          <h2>Tempo jogado</h2>
+          <h2>{t("Tempo jogado")}</h2>
           <dl className="game-page__stats">
             <div>
-              <dt>No Lutris</dt>
+              <dt>{t("No Lutris")}</dt>
               <dd>{formatPlaytime(game.playtimeSeconds)}</dd>
             </div>
             <div>
-              <dt>Sessões do Deck</dt>
+              <dt>{t("Sessões do Deck")}</dt>
               <dd>
                 {stats && stats.count > 0
-                  ? `${stats.count} ${stats.count === 1 ? "sessão" : "sessões"}`
-                  : "Nenhuma sessão"}
+                  ? stats.count === 1
+                    ? t("{count} sessão", { count: stats.count })
+                    : t("{count} sessões", { count: stats.count })
+                  : t("Nenhuma sessão")}
               </dd>
             </div>
             <div>
-              <dt>Já sincronizado</dt>
+              <dt>{t("Já sincronizado")}</dt>
               <dd>{stats && stats.syncedMs > 0 ? formatDuration(stats.syncedMs) : "—"}</dd>
             </div>
             <div>
-              <dt>Pendente de sincronizar</dt>
-              <dd>{stats && stats.pendingMs > 0 ? formatDuration(stats.pendingMs) : "Nada"}</dd>
+              <dt>{t("Pendente de sincronizar")}</dt>
+              <dd>{stats && stats.pendingMs > 0 ? formatDuration(stats.pendingMs) : t("Nada")}</dd>
             </div>
             <div>
-              <dt>Última sessão</dt>
+              <dt>{t("Última sessão")}</dt>
               <dd>{formatLastPlayed(stats?.last?.endedAt ?? game.lastPlayed)}</dd>
             </div>
             <div>
-              <dt>Runner</dt>
+              <dt>{t("Runner")}</dt>
               <dd>{runnerLabel(game)}</dd>
             </div>
             <div>
-              <dt>Plataforma</dt>
+              <dt>{t("Plataforma")}</dt>
               <dd>{game.platform ?? "—"}</dd>
             </div>
             <div>
-              <dt>Ano</dt>
+              <dt>{t("Ano")}</dt>
               <dd>{game.year ?? "—"}</dd>
             </div>
             <div>
-              <dt>Gêneros</dt>
-              <dd>{game.genres.length > 0 ? game.genres.join(", ") : "Sem gênero"}</dd>
+              <dt>{t("Gêneros")}</dt>
+              <dd>{game.genres.length > 0 ? game.genres.join(", ") : t("Sem gênero")}</dd>
             </div>
           </dl>
         </section>
 
         <section className="game-page__section">
-          <h2>Ações</h2>
+          <h2>{t("Ações")}</h2>
           <div className="game-page__actions game-page__actions--stack">
             <button
               type="button"
@@ -192,7 +195,7 @@ export function GamePage({
               disabled={!game.directory}
               onClick={() => game.directory && onOpenPath(game.directory)}
             >
-              <FolderOpen size={17} aria-hidden="true" /> Abrir pasta
+              <FolderOpen size={17} aria-hidden="true" /> {t("Abrir pasta")}
             </button>
             <button
               type="button"
@@ -201,7 +204,7 @@ export function GamePage({
               data-game-configure
               onClick={onConfigure}
             >
-              <Settings2 size={17} aria-hidden="true" /> Configurar
+              <Settings2 size={17} aria-hidden="true" /> {t("Configurar")}
             </button>
             {game.coverPath && (
               <button
@@ -210,7 +213,7 @@ export function GamePage({
                 data-focusable
                 onClick={() => onOpenPath(game.coverPath as string)}
               >
-                <Image size={17} aria-hidden="true" /> Abrir arquivo da capa
+                <Image size={17} aria-hidden="true" /> {t("Abrir arquivo da capa")}
               </button>
             )}
             <button
@@ -219,7 +222,7 @@ export function GamePage({
               data-focusable
               onClick={onUninstall}
             >
-              <Trash2 size={17} aria-hidden="true" /> Desinstalar no Lutris
+              <Trash2 size={17} aria-hidden="true" /> {t("Desinstalar no Lutris")}
             </button>
             <button
               type="button"
@@ -227,14 +230,11 @@ export function GamePage({
               data-focusable
               onClick={onBack}
             >
-              <ArrowLeft size={17} aria-hidden="true" /> Voltar
+              <ArrowLeft size={17} aria-hidden="true" /> {t("Voltar")}
             </button>
           </div>
           <p className="game-page__note">
-            “Configurar” edita apenas o arquivo deste jogo. As opções de runner
-            e sistema mostradas ali também são gravadas neste arquivo, sem
-            afetar os outros jogos. “Desinstalar” abre o Lutris para você
-            decidir.
+            {t("“Configurar” edita apenas o arquivo deste jogo. As opções de runner e sistema mostradas ali também são gravadas neste arquivo, sem afetar os outros jogos. “Desinstalar” abre o Lutris para você decidir.")}
           </p>
         </section>
       </div>

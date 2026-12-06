@@ -1,4 +1,5 @@
 import { Gamepad2, House, Info, Keyboard, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { t } from "../lib/i18n";
 import type { EnvironmentInfo, GlyphFamily, Route } from "../lib/types";
 
 const tabs = [
@@ -6,7 +7,7 @@ const tabs = [
   { route: "library", label: "Biblioteca", icon: LayoutGrid },
   { route: "settings", label: "Ajustes", icon: SlidersHorizontal },
   { route: "system", label: "Sistema", icon: Info },
-] satisfies Array<{ route: Route; label: string; icon: typeof House }>;
+] satisfies Array<{ route: Route; label: "Início" | "Biblioteca" | "Ajustes" | "Sistema"; icon: typeof House }>;
 
 const familyLabel: Record<GlyphFamily, string> = {
   xbox: "Xbox",
@@ -15,6 +16,12 @@ const familyLabel: Record<GlyphFamily, string> = {
   generic: "Controle",
   keyboard: "Teclado",
 };
+
+function familyName(family: GlyphFamily): string {
+  if (family === "generic") return t("Controle");
+  if (family === "keyboard") return t("Teclado");
+  return familyLabel[family];
+}
 
 export function TopBar({
   route,
@@ -45,7 +52,7 @@ export function TopBar({
         </span>
       </div>
 
-      <nav className="tabs" aria-label="Seções">
+      <nav className="tabs" aria-label={t("Seções")}>
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
@@ -58,7 +65,7 @@ export function TopBar({
               onClick={() => onRoute(tab.route)}
             >
               <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
-              {tab.label}
+              {t(tab.label)}
             </button>
           );
         })}
@@ -67,16 +74,16 @@ export function TopBar({
       <div className="topbar__status">
         <span className="pill">
           <span className="dot" aria-hidden="true" />
-          {installed} {installed === 1 ? "jogo" : "jogos"}
+          {installed} {installed === 1 ? t("jogo") : t("jogos")}
         </span>
-        {demo && <span className="pill pill--demo">Demonstração</span>}
+        {demo && <span className="pill pill--demo">{t("Demonstração")}</span>}
         <span className="pill pill--controller">
           {family === "keyboard" ? (
             <Keyboard size={15} strokeWidth={1.9} aria-hidden="true" />
           ) : (
             <Gamepad2 size={15} strokeWidth={1.9} aria-hidden="true" />
           )}
-          {familyLabel[family]}
+          {familyName(family)}
         </span>
       </div>
     </header>

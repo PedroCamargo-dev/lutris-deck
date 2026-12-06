@@ -1,6 +1,7 @@
 import { CircleX, ExternalLink, LibraryBig, RefreshCw, Settings2 } from "lucide-react";
+import { t } from "../lib/i18n";
 
-export function Splash({ message = "Lendo a biblioteca do Lutris" }: { message?: string }) {
+export function Splash({ message = t("Lendo a biblioteca do Lutris") }: { message?: string }) {
   return (
     <div className="splash">
       <div className="splash__mark" aria-hidden="true">
@@ -67,13 +68,13 @@ export function ErrorScreen({
       {details && <pre className="error-screen__details">{details}</pre>}
       <div className="error-screen__actions">
         <button type="button" className="btn btn--primary" data-focusable onClick={onRetry}>
-          <RefreshCw size={17} aria-hidden="true" /> Tentar novamente
+          <RefreshCw size={17} aria-hidden="true" /> {t("Tentar novamente")}
         </button>
         <button type="button" className="btn btn--ghost" data-focusable onClick={onOpenLutris}>
-          <ExternalLink size={17} aria-hidden="true" /> Abrir Lutris
+          <ExternalLink size={17} aria-hidden="true" /> {t("Abrir Lutris")}
         </button>
         <button type="button" className="btn btn--ghost" data-focusable onClick={onSystem}>
-          <Settings2 size={17} aria-hidden="true" /> Ver diagnóstico
+          <Settings2 size={17} aria-hidden="true" /> {t("Ver diagnóstico")}
         </button>
       </div>
     </div>

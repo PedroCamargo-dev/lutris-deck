@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Play } from "lucide-react";
 import { formatLastPlayed, formatPlaytime, gameMeta } from "../lib/format";
+import { t } from "../lib/i18n";
 import type { Game, GlyphFamily, HomeData, LibraryIntent } from "../lib/types";
 import { gradientFor, hasWideBanner, initials } from "../lib/visual";
 import { EmptyState } from "./States";
@@ -39,9 +40,9 @@ export function Home({
     return (
       <div className="screen screen--home">
         <EmptyState
-          title="Sua biblioteca está vazia"
-          message="Adicione jogos no Lutris. O Deck lê a mesma biblioteca, sem duplicar nada."
-          actionLabel="Abrir Lutris"
+          title={t("Sua biblioteca está vazia")}
+          message={t("Adicione jogos no Lutris. O Deck lê a mesma biblioteca, sem duplicar nada.")}
+          actionLabel={t("Abrir Lutris")}
           onAction={onOpenLutris}
         />
       </div>
@@ -86,10 +87,10 @@ export function Home({
           </div>
           <p className="hero__last">
             {hero.lastPlayed
-              ? `Última sessão ${formatLastPlayed(hero.lastPlayed).toLowerCase()}`
-              : "Ainda não jogado"}
+              ? t("Última sessão {time}", { time: formatLastPlayed(hero.lastPlayed).toLowerCase() })
+              : t("Ainda não jogado")}
             {hero.playtimeSeconds > 0
-              ? ` · ${formatPlaytime(hero.playtimeSeconds)} no total`
+              ? ` · ${t("{time} no total", { time: formatPlaytime(hero.playtimeSeconds) })}`
               : ""}
           </p>
           <div className="hero__actions">
@@ -101,7 +102,7 @@ export function Home({
               disabled={!hero.installed}
             >
               <Play size={18} fill="currentColor" aria-hidden="true" />
-              {hero.installed ? "Jogar" : "Não instalado"}
+              {hero.installed ? t("Jogar") : t("Não instalado")}
               {hero.installed && <Glyph button="confirm" family={family} size="sm" />}
             </button>
             <button
@@ -110,7 +111,7 @@ export function Home({
               data-focusable
               onClick={() => onOpenGame(hero)}
             >
-              Ver detalhes
+              {t("Ver detalhes")}
               <Glyph button="context" family={family} size="sm" />
             </button>
           </div>
@@ -129,7 +130,7 @@ export function Home({
       <div className="rows">
         {data.continuePlaying.length > 0 && (
           <Row
-            title="Continuar jogando"
+            title={t("Continuar jogando")}
             games={data.continuePlaying}
             onPlay={onPlay}
             onDetails={onDetails}
@@ -138,7 +139,7 @@ export function Home({
         )}
         {data.installed.length > 0 && (
           <Row
-            title="Instalados"
+            title={t("Instalados")}
             games={data.installed}
             total={data.counts.installed}
             onOpenLibrary={
@@ -151,7 +152,7 @@ export function Home({
         )}
         {data.favorites.length > 0 && (
           <Row
-            title="Favoritos"
+            title={t("Favoritos")}
             games={data.favorites}
             total={data.counts.favorites}
             onOpenLibrary={
@@ -164,7 +165,7 @@ export function Home({
         )}
         {data.recent.length > 0 && (
           <Row
-            title="Recentes"
+            title={t("Recentes")}
             games={data.recent}
             onPlay={onPlay}
             onDetails={onDetails}
@@ -201,7 +202,7 @@ function Row({
       <div className="row__head">
         <h2 id={id}>{title}</h2>
         <span className="row__count">
-          {truncated ? `${games.length} de ${total}` : games.length}
+          {truncated ? t("{count} de {total}", { count: games.length, total }) : games.length}
         </span>
         {truncated && onOpenLibrary && (
           <button
@@ -211,7 +212,7 @@ function Row({
             style={{ marginLeft: "auto" }}
             onClick={onOpenLibrary}
           >
-            Ver todos
+            {t("Ver todos")}
           </button>
         )}
       </div>

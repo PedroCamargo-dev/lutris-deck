@@ -17,6 +17,7 @@ import {
   gameMeta,
   runnerLabel,
 } from "../lib/format";
+import { t } from "../lib/i18n";
 import type { Game, RunningInfo, ToastMessage } from "../lib/types";
 import { gradientFor, initials } from "../lib/visual";
 
@@ -50,7 +51,7 @@ export function QuickPanel({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label={`Detalhes de ${game.name}`}
+        aria-label={t("Detalhes de {name}", { name: game.name })}
       >
         <div className="quick-panel__head">
           <div
@@ -68,9 +69,9 @@ export function QuickPanel({
             <p>{gameMeta(game).join(" · ")}</p>
             <div className="quick-panel__chips">
               <span className="chip chip--state">
-                {game.installed ? "Instalado" : "Não instalado"}
+                {game.installed ? t("Instalado") : t("Não instalado")}
               </span>
-              {game.favorite && <span className="chip">Favorito</span>}
+              {game.favorite && <span className="chip">{t("Favorito")}</span>}
             </div>
           </div>
         </div>
@@ -78,15 +79,15 @@ export function QuickPanel({
         <div className="quick-panel__actions">
           {game.installed ? (
             <button type="button" className="btn btn--primary" data-focusable onClick={() => onPlay(game)}>
-              <Play size={17} fill="currentColor" aria-hidden="true" /> Jogar
+              <Play size={17} fill="currentColor" aria-hidden="true" /> {t("Jogar")}
             </button>
           ) : (
             <button type="button" className="btn btn--primary" data-focusable onClick={onOpenLutris}>
-              <ExternalLink size={17} aria-hidden="true" /> Abrir no Lutris
+              <ExternalLink size={17} aria-hidden="true" /> {t("Abrir no Lutris")}
             </button>
           )}
           <button type="button" className="btn btn--ghost" data-focusable onClick={onOpenLutris}>
-            <ExternalLink size={17} aria-hidden="true" /> Abrir no Lutris
+            <ExternalLink size={17} aria-hidden="true" /> {t("Abrir no Lutris")}
           </button>
           {game.directory && (
             <button
@@ -95,7 +96,7 @@ export function QuickPanel({
               data-focusable
               onClick={() => onOpenPath(game.directory as string)}
             >
-              <FolderOpen size={17} aria-hidden="true" /> Abrir pasta
+              <FolderOpen size={17} aria-hidden="true" /> {t("Abrir pasta")}
             </button>
           )}
           {game.configPath && (
@@ -105,44 +106,43 @@ export function QuickPanel({
               data-focusable
               onClick={() => onOpenPath(game.configPath as string)}
             >
-              <FileText size={17} aria-hidden="true" /> Abrir config
+              <FileText size={17} aria-hidden="true" /> {t("Abrir config")}
             </button>
           )}
           <button type="button" className="btn btn--quiet" data-focusable onClick={onClose}>
-            <X size={17} aria-hidden="true" /> Fechar
+            <X size={17} aria-hidden="true" /> {t("Fechar")}
           </button>
         </div>
 
         <dl className="quick-panel__facts">
           <div>
-            <dt>Runner</dt>
+            <dt>{t("Runner")}</dt>
             <dd>{runnerLabel(game)}</dd>
           </div>
           <div>
-            <dt>Tempo jogado</dt>
+            <dt>{t("Tempo jogado")}</dt>
             <dd>{formatPlaytime(game.playtimeSeconds)}</dd>
           </div>
           <div>
-            <dt>Última sessão</dt>
+            <dt>{t("Última sessão")}</dt>
             <dd>{formatLastPlayed(game.lastPlayed)}</dd>
           </div>
           <div>
-            <dt>Plataforma</dt>
+            <dt>{t("Plataforma")}</dt>
             <dd>{game.platform ?? "—"}</dd>
           </div>
           <div>
-            <dt>Pasta</dt>
+            <dt>{t("Pasta")}</dt>
             <dd className="mono">{game.directory ?? "—"}</dd>
           </div>
           <div>
-            <dt>Config</dt>
+            <dt>{t("Config")}</dt>
             <dd className="mono">{game.configPath ?? "—"}</dd>
           </div>
         </dl>
 
         <p className="quick-panel__note">
-          Ajustes por jogo, runner e globais chegam no Marco 3. O que não está
-          aqui abre no Lutris, sem inventar suporte.
+          {t("Ajustes por jogo, runner e globais chegam no Marco 3. O que não está aqui abre no Lutris, sem inventar suporte.")}
         </p>
       </aside>
     </>
@@ -167,7 +167,7 @@ export function LaunchOverlay({ game }: { game: Game }) {
           Lutris Deck
         </span>
         <h2>{game.name}</h2>
-        <p>Preparando o jogo. O Deck vai soltar o controle.</p>
+        <p>{t("Preparando o jogo. O Deck vai soltar o controle.")}</p>
         <div className="launch__bar" aria-hidden="true">
           <span />
         </div>
@@ -204,7 +204,7 @@ export function ToastStack({
             <button
               type="button"
               className="toast__close"
-              aria-label="Fechar aviso"
+              aria-label={t("Fechar aviso")}
               onClick={() => onDismiss(toast.id)}
             >
               <X size={15} aria-hidden="true" />
@@ -236,7 +236,7 @@ export function RunningBanner({
       <span className="running-banner__dot" aria-hidden="true" />
       <div className="running-banner__text">
         <strong>{game.name}</strong>
-        <span>em execução</span>
+        <span>{t("em execução")}</span>
       </div>
       <div className="running-banner__actions">
         <button
@@ -245,7 +245,7 @@ export function RunningBanner({
           data-focusable
           onClick={onReturn}
         >
-          Voltar ao jogo
+          {t("Voltar ao jogo")}
         </button>
         <button
           type="button"
@@ -253,11 +253,11 @@ export function RunningBanner({
           data-focusable
           onClick={onStop}
         >
-          Encerrar
+          {t("Encerrar")}
         </button>
       </div>
       <p className="running-banner__hint">
-        Segure <kbd>Guide</kbd> para alternar o Deck
+        {t("Segure Guide para alternar o Deck")}
       </p>
     </div>
   );

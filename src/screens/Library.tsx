@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Search, Plus } from "lucide-react";
 import { api, isDemo } from "../lib/api";
 import { errorText } from "../lib/errors";
+import { t } from "../lib/i18n";
 import { runnerName, serviceKey, serviceLabel } from "../lib/format";
 import type {
   Game,
@@ -34,7 +35,7 @@ const DEFAULT_PREFS: Prefs = {
   service: "all",
   genre: "all",
 };
-const SORT_LABEL: Record<Sort, string> = {
+const SORT_LABEL: Record<Sort, "A–Z" | "Recentes" | "Mais jogados"> = {
   az: "A–Z",
   recent: "Recentes",
   time: "Mais jogados",
@@ -214,7 +215,7 @@ export function Library({
         if (event.payload.message) {
           onToast({
             tone: "danger",
-            title: "Atualização de gêneros falhou",
+            title: t("Atualização de gêneros falhou"),
             detail: event.payload.message,
           });
         }
@@ -253,7 +254,7 @@ export function Library({
       setGenreProgress(null);
       onToast({
         tone: "danger",
-        title: "Não foi possível atualizar os gêneros",
+        title: t("Não foi possível atualizar os gêneros"),
         detail: errorText(cause),
       });
     }
@@ -265,7 +266,7 @@ export function Library({
     } catch (cause) {
       onToast({
         tone: "danger",
-        title: "Não foi possível cancelar a atualização",
+        title: t("Não foi possível cancelar a atualização"),
         detail: errorText(cause),
       });
     }
@@ -326,8 +327,8 @@ export function Library({
       <div className="library">
         <div className="library__head">
           <div className="library__title">
-            <h1>Biblioteca</h1>
-            <p>Carregando os jogos do Lutris…</p>
+            <h1>{t("Biblioteca")}</h1>
+            <p>{t("Carregando os jogos do Lutris…")}</p>
           </div>
         </div>
       </div>
@@ -338,9 +339,9 @@ export function Library({
     return (
       <div className="library">
         <EmptyState
-          title="Sua biblioteca está vazia"
-          message="Adicione jogos no Lutris. O Deck lê a mesma biblioteca, sem duplicar nada."
-          actionLabel="Abrir Lutris"
+          title={t("Sua biblioteca está vazia")}
+          message={t("Adicione jogos no Lutris. O Deck lê a mesma biblioteca, sem duplicar nada.")}
+          actionLabel={t("Abrir Lutris")}
           onAction={onOpenLutris}
         />
       </div>
@@ -351,9 +352,9 @@ export function Library({
     <div className="library">
       <div className="library__head">
         <div className="library__title">
-          <h1>Biblioteca</h1>
+          <h1>{t("Biblioteca")}</h1>
           <p>
-            {filtered.length} de {games.length} jogos
+            {t("{count} de {total} jogos", { count: filtered.length, total: games.length })}
           </p>
         </div>
 
@@ -365,7 +366,7 @@ export function Library({
             data-add-game
             onClick={onAddGame}
           >
-            <Plus size={16} aria-hidden="true" /> Adicionar
+            <Plus size={16} aria-hidden="true" /> {t("Adicionar")}
           </button>
 
           <button
@@ -374,49 +375,49 @@ export function Library({
             data-focusable
             onClick={onOpenSearch}
           >
-            <Search size={16} aria-hidden="true" /> Buscar
+            <Search size={16} aria-hidden="true" /> {t("Buscar")}
           </button>
 
-          <div className="chips" role="group" aria-label="Filtrar biblioteca">
+          <div className="chips" role="group" aria-label={t("Filtrar biblioteca")}>
             <FilterChip active={filter === "all"} onClick={() => chooseFilter("all")}>
-              Todos
+              {t("Todos")}
             </FilterChip>
             <FilterChip
               active={filter === "installed"}
               onClick={() => chooseFilter("installed")}
             >
-              Instalados
+              {t("Instalados")}
             </FilterChip>
             <FilterChip
               active={filter === "favorites"}
               onClick={() => chooseFilter("favorites")}
             >
-              Favoritos
+              {t("Favoritos")}
             </FilterChip>
           </div>
 
-          <div className="chips" role="group" aria-label="Filtros avançados">
+          <div className="chips" role="group" aria-label={t("Filtros avançados")}>
             <CycleChip
-              label="Gênero"
-              value={genre === "all" ? "Todos" : genre}
+              label={t("Gênero")}
+              value={genre === "all" ? t("Todos") : genre}
               active={genre !== "all"}
               onClick={() => setGenrePicker(true)}
             />
             <CycleChip
-              label="Runner"
-              value={runner === "all" ? "Todos" : runnerName(runner) ?? runner}
+              label={t("Runner")}
+              value={runner === "all" ? t("Todos") : runnerName(runner) ?? runner}
               active={runner !== "all"}
               onClick={() => setPrefs((c) => ({ ...c, runner: nextValue(runners, c.runner) }))}
             />
             <CycleChip
-              label="Serviço"
-              value={service === "all" ? "Todos" : serviceLabel(service) ?? service}
+              label={t("Serviço")}
+              value={service === "all" ? t("Todos") : serviceLabel(service) ?? service}
               active={service !== "all"}
               onClick={() => setPrefs((c) => ({ ...c, service: nextValue(services, c.service) }))}
             />
             <CycleChip
-              label="Ordem"
-              value={SORT_LABEL[sort]}
+              label={t("Ordem")}
+              value={t(SORT_LABEL[sort])}
               active={sort !== "az"}
               onClick={() =>
                 setPrefs((c) => ({
@@ -432,7 +433,7 @@ export function Library({
                 data-focusable
                 onClick={clearAll}
               >
-                Limpar
+                {t("Limpar")}
               </button>
             )}
           </div>
@@ -442,8 +443,11 @@ export function Library({
       {genreCounts.pending > 0 && (
         <div className="genre-banner" role="status">
           <p className="genre-banner__text">
-            {genreCounts.withGenres} com gênero · {genreCounts.notFound} sem fonte ·{" "}
-            {genreCounts.pending} pendentes
+            {t("{withGenres} com gênero · {notFound} sem fonte · {pending} pendentes", {
+              withGenres: genreCounts.withGenres,
+              notFound: genreCounts.notFound,
+              pending: genreCounts.pending,
+            })}
           </p>
           {genreProgress ? (
             <div className="genre-banner__actions">
@@ -456,7 +460,7 @@ export function Library({
                 data-focusable
                 onClick={cancelGenres}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
             </div>
           ) : (
@@ -467,7 +471,7 @@ export function Library({
                 data-focusable
                 onClick={() => startGenres(false)}
               >
-                Atualizar
+                {t("Atualizar")}
               </button>
               <button
                 type="button"
@@ -475,7 +479,7 @@ export function Library({
                 data-focusable
                 onClick={() => startGenres(true)}
               >
-                Só instalados
+                {t("Só instalados")}
               </button>
             </div>
           )}
@@ -484,9 +488,9 @@ export function Library({
 
       {filtered.length === 0 ? (
         <div className="library__empty">
-          <p>Nenhum jogo neste filtro.</p>
+          <p>{t("Nenhum jogo neste filtro.")}</p>
           <button type="button" className="btn btn--ghost" data-focusable onClick={clearAll}>
-            Limpar filtros
+            {t("Limpar filtros")}
           </button>
         </div>
       ) : (
@@ -504,12 +508,14 @@ export function Library({
 
       {genrePicker && (
         <ChoiceModal
-          title="Filtrar por gênero"
+          title={t("Filtro por gênero")}
           current={genre}
           choices={[
-            { label: "Todos", value: "all" },
+            { label: t("Todos"), value: "all" },
             ...genreOptions.map(([name, count]) => ({
-              label: `${name} · ${count} ${count === 1 ? "jogo" : "jogos"}`,
+              label: count === 1
+                ? t("{name} · {count} jogo", { name, count })
+                : t("{name} · {count} jogos", { name, count }),
               value: name,
             })),
           ]}
@@ -562,7 +568,7 @@ function CycleChip({
       type="button"
       className={`chip chip--button ${active ? "chip--active" : ""}`}
       data-focusable
-      aria-label={`${label}: ${value}. Clique para alternar.`}
+      aria-label={t("{label}: {value}. Clique para alternar.", { label, value })}
       onClick={onClick}
     >
       {label}: {value}

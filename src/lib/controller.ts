@@ -1,6 +1,7 @@
+import { t } from "./i18n";
 import type { ControllerMap, PhysicalButton } from "./types";
 
-export const PHYSICAL_LABELS: Record<PhysicalButton, string> = {
+const PHYSICAL_KEYS: Record<PhysicalButton, Parameters<typeof t>[0]> = {
   south: "Sul (A/✕)",
   east: "Leste (B/○)",
   north: "Norte (X/△)",
@@ -13,7 +14,7 @@ export const PHYSICAL_LABELS: Record<PhysicalButton, string> = {
   rt: "RT/R2",
 };
 
-export const ACTION_LABELS: Record<keyof ControllerMap, string> = {
+const ACTION_KEYS: Record<keyof ControllerMap, Parameters<typeof t>[0]> = {
   confirm: "Confirmar",
   back: "Voltar",
   context: "Contexto",
@@ -25,6 +26,14 @@ export const ACTION_LABELS: Record<keyof ControllerMap, string> = {
   lt: "Página acima (LT)",
   rt: "Página abaixo (RT)",
 };
+
+export function physicalLabel(button: PhysicalButton): string {
+  return t(PHYSICAL_KEYS[button]);
+}
+
+export function actionLabel(action: keyof ControllerMap): string {
+  return t(ACTION_KEYS[action]);
+}
 
 export function physicalForAction(
   controller: ControllerMap | null | undefined,
