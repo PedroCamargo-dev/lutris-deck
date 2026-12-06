@@ -13,9 +13,11 @@ use crate::env;
 use crate::error::{LutrisError, Result};
 use crate::model::Game;
 use crate::paths::LutrisPaths;
+use crate::roms;
 
 const ADD_GAME_PY: &str = include_str!("add_game.py");
 const ROM_IMPORT_PY: &str = include_str!("rom_import.py");
+const ROM_ADD_PY: &str = include_str!("rom_add.py");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +27,10 @@ pub struct RomImportResult {
     pub platform: Option<String>,
     pub id: Option<i64>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub suggested_name: Option<String>,
+    #[serde(default)]
+    pub suggested_platform: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -235,6 +241,22 @@ pub struct NewGameInput {
     pub year: Option<i64>,
 }
 
+/// Dados do formulário “Adicionar ROM manualmente”.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RomManualInput {
+    pub file: String,
+    pub name: String,
+    pub platform: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct AddedRom {
+    id: i64,
+    slug: String,
+    configpath: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct AddedGame {
     id: i64,
@@ -274,6 +296,57 @@ pub fn add_local_game_with<T>(
     result
 }
 
+/// Adiciona uma ROM manualmente, sem checksum, usando o instalador padrão da
+/// plataforma. Sempre há backup, Lutris fechado e rollback em falha.
+pub fn add_rom_game(paths: &LutrisPaths, input: &RomManualInput) -> Result<Game> {
+    if paths.lutris_running() {
+        return Err(LutrisError::LutrisRunningConfig);
+    }
+    let backup_dir = LutrisPaths::deck_data_dir().join("backups");
+    add_rom_game_with(paths, input, &backup_dir, |input| {
+        let added = run_add_rom_helper(paths, input)?;
+        Library::open(paths.clone())?.game(added.id)
+    })
+}
+
+/// Parte testável: valida, faz backup, executa o helper e restaura em erro.
+#[doc(hidden)]
+pub fn add_rom_game_with<T>(
+    paths: &LutrisPaths,
+    input: &RomManualInput,
+    backup_dir: &Path,
+    helper: impl FnOnce(&RomManualInput) -> Result<T>,
+) -> Result<T> {
+    validate_rom(input)?;
+    let before = snapshot_configs(paths);
+    let result = with_pga_backup(paths, backup_dir, || helper(input));
+    if result.is_err() {
+        cleanup_configs_after(paths, &before);
+    }
+    result
+}
+
+fn validate_rom(input: &RomManualInput) -> Result<()> {
+    let file = Path::new(input.file.trim());
+    if !file.is_file() {
+        return Err(LutrisError::Config(format!(
+            "o arquivo da ROM não existe: {}",
+            file.display()
+        )));
+    }
+    let name = input.name.trim();
+    if name.is_empty() || slugify(name).is_empty() {
+        return Err(LutrisError::Config("informe o nome do jogo".into()));
+    }
+    if roms::find_rom_platform(input.platform.trim()).is_none() {
+        return Err(LutrisError::Config(format!(
+            "plataforma sem instalador padrão: {}",
+            input.platform.trim()
+        )));
+    }
+    Ok(())
+}
+
 /// Importa ROMs de uma pasta usando hash + catálogo do Lutris.
 ///
 /// Cada arquivo é independente: um ROM não reconhecido vira uma entrada de
@@ -291,11 +364,25 @@ pub fn import_roms(paths: &LutrisPaths, directory: &Path) -> Result<Vec<RomImpor
     }
     let before = snapshot_configs(paths);
     let backup_dir = LutrisPaths::deck_data_dir().join("backups");
-    let result = with_pga_backup(paths, &backup_dir, || run_rom_helper(paths, directory));
+    let mut result = with_pga_backup(paths, &backup_dir, || run_rom_helper(paths, directory));
+    if let Ok(results) = result.as_mut() {
+        annotate_rom_suggestions(results);
+    }
     if result.is_err() {
         cleanup_configs_after(paths, &before);
     }
     result
+}
+
+fn annotate_rom_suggestions(results: &mut [RomImportResult]) {
+    for result in results.iter_mut() {
+        if result.error.is_none() {
+            continue;
+        }
+        let inspection = roms::inspect_rom(Path::new(&result.file));
+        result.suggested_name = Some(inspection.name);
+        result.suggested_platform = inspection.platform;
+    }
 }
 
 fn snapshot_configs(paths: &LutrisPaths) -> Vec<PathBuf> {
@@ -506,6 +593,67 @@ fn run_add_game_helper(paths: &LutrisPaths, input: &NewGameInput) -> Result<Adde
     Ok(parsed)
 }
 
+fn build_rom_add_payload(input: &RomManualInput) -> Result<serde_json::Value> {
+    let platform = roms::find_rom_platform(input.platform.trim()).ok_or_else(|| {
+        LutrisError::Config(format!(
+            "plataforma sem instalador padrão: {}",
+            input.platform.trim()
+        ))
+    })?;
+    Ok(serde_json::json!({
+        "file": input.file.trim(),
+        "name": input.name.trim(),
+        "platform": platform.id,
+        "platform_label": platform.label,
+    }))
+}
+
+fn run_add_rom_helper(paths: &LutrisPaths, input: &RomManualInput) -> Result<AddedRom> {
+    let payload = build_rom_add_payload(input)?;
+    let payload = serde_json::to_string(&payload)
+        .map_err(|error| LutrisError::Config(format!("entrada inválida: {error}")))?;
+    let mut command = Command::new("python3");
+    command
+        .arg("-I")
+        .arg("-c")
+        .arg(ROM_ADD_PY)
+        .arg(payload)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    env::apply(&mut command);
+    command.env("XDG_DATA_HOME", xdg_data_home(paths));
+    command.env("XDG_CONFIG_HOME", xdg_config_home(paths));
+
+    let output = command
+        .output()
+        .map_err(|error| LutrisError::Config(format!("não foi possível executar o Python: {error}")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let parsed: AddedRom = match serde_json::from_str(stdout.trim()) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.lines().last().unwrap_or(stdout.trim());
+            return Err(LutrisError::Config(format!(
+                "o Lutris não adicionou a ROM: {error}: {detail}"
+            )));
+        }
+    };
+    if !output.status.success() {
+        return Err(LutrisError::Config(format!(
+            "o Lutris não adicionou a ROM (código {}): {}",
+            output.status.code().unwrap_or(-1),
+            stdout.trim()
+        )));
+    }
+    if parsed.slug.is_empty() || parsed.configpath.is_empty() {
+        return Err(LutrisError::Config(
+            "o Lutris devolveu uma resposta incompleta".into(),
+        ));
+    }
+    Ok(parsed)
+}
+
 fn xdg_data_home(paths: &LutrisPaths) -> PathBuf {
     paths
         .data_dir
@@ -552,5 +700,48 @@ mod tests {
         assert!(yaml.contains("winetricks"));
         assert!(yaml.contains("my-game-setup"));
         assert!(yaml.contains("pt_BR.UTF-8"));
+    }
+
+    #[test]
+    fn annotates_failed_imports_with_suggestions() {
+        let mut results = vec![
+            RomImportResult {
+                file: "/roms/Game (USA).sfc".into(),
+                name: None,
+                platform: None,
+                id: None,
+                error: Some("hash não reconhecido".into()),
+                suggested_name: None,
+                suggested_platform: None,
+            },
+            RomImportResult {
+                file: "/roms/ok.bin".into(),
+                name: Some("Ok".into()),
+                platform: Some("Bin".into()),
+                id: Some(1),
+                error: None,
+                suggested_name: None,
+                suggested_platform: None,
+            },
+        ];
+
+        annotate_rom_suggestions(&mut results);
+
+        assert_eq!(results[0].suggested_name.as_deref(), Some("Game"));
+        assert_eq!(results[0].suggested_platform.as_deref(), Some("snes"));
+        assert_eq!(results[1].suggested_name, None);
+        assert_eq!(results[1].suggested_platform, None);
+    }
+
+    #[test]
+    fn rom_add_payload_carries_platform_label() {
+        let input = RomManualInput {
+            file: "/roms/game.sfc".into(),
+            name: "Game".into(),
+            platform: "snes".into(),
+        };
+        let payload = build_rom_add_payload(&input).unwrap();
+        assert_eq!(payload["platform"], "snes");
+        assert_eq!(payload["platform_label"], "Super Nintendo (SNES)");
     }
 }

@@ -1,7 +1,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use lutris_core::acquisition::{NewGameInput, add_local_game_with};
+use lutris_core::acquisition::{NewGameInput, RomManualInput, add_local_game_with, add_rom_game_with};
 use lutris_core::error::LutrisError;
 use lutris_core::paths::LutrisPaths;
 
@@ -123,4 +123,82 @@ fn local_game_rejects_invalid_runner_and_missing_executable() {
     input.runner = "linux".into();
     input.executable = dir.path().join("missing").to_string_lossy().into_owned();
     assert!(add_local_game_with(&paths, &input, &backups, |_| Ok(())).is_err());
+}
+
+fn rom_input(root: &Path) -> RomManualInput {
+    let rom = root.join("Test Game (USA).sfc");
+    std::fs::write(&rom, b"rom").unwrap();
+    RomManualInput {
+        file: rom.to_string_lossy().into_owned(),
+        name: "Test Game".into(),
+        platform: "snes".into(),
+    }
+}
+
+#[test]
+fn rom_game_backs_up_pga_before_helper() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_at(dir.path());
+    let backups = dir.path().join("backups");
+    let input = rom_input(dir.path());
+
+    add_rom_game_with(&paths, &input, &backups, |_| Ok(())).unwrap();
+
+    let files: Vec<PathBuf> = std::fs::read_dir(&backups)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        std::fs::metadata(&files[0])
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
+}
+
+#[test]
+fn rom_game_restores_db_and_removes_config_on_helper_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_at(dir.path());
+    let backups = dir.path().join("backups");
+    let input = rom_input(dir.path());
+    let config = paths
+        .games_dir
+        .as_ref()
+        .unwrap()
+        .join("test-game-123.yml");
+
+    let result: Result<(), LutrisError> = add_rom_game_with(&paths, &input, &backups, |_| {
+        std::fs::write(&paths.db_path, b"mutated-db").unwrap();
+        std::fs::write(&config, "game: {}\n").unwrap();
+        Err(LutrisError::Config("helper falhou".into()))
+    });
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&paths.db_path).unwrap(), b"original-db");
+    assert!(!config.exists());
+}
+
+#[test]
+fn rom_game_rejects_invalid_platform_missing_file_and_empty_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = paths_at(dir.path());
+    let backups = dir.path().join("backups");
+    let mut input = rom_input(dir.path());
+
+    input.platform = "nao-existe".into();
+    assert!(add_rom_game_with(&paths, &input, &backups, |_| Ok(())).is_err());
+
+    let mut input = rom_input(dir.path());
+    input.file = dir.path().join("missing.sfc").to_string_lossy().into_owned();
+    assert!(add_rom_game_with(&paths, &input, &backups, |_| Ok(())).is_err());
+
+    let mut input = rom_input(dir.path());
+    input.name = "   ".into();
+    assert!(add_rom_game_with(&paths, &input, &backups, |_| Ok(())).is_err());
 }
