@@ -19,6 +19,7 @@ use lutris_core::model::{
 };
 use lutris_core::genres::{self, GenreProgress};
 use lutris_core::paths::LutrisPaths;
+use lutris_core::playtime::{self, PlaytimePreview, PlaytimeSyncResult};
 use lutris_core::runners::{
     self, InstallHealth, Preflight, RunnerDone, RunnerDoneStatus, RunnerPhase, RunnerProgress,
     WineVersionInfo,
@@ -521,7 +522,27 @@ fn get_last_session() -> Option<SessionRecord> {
 
 #[tauri::command]
 fn get_session_stats(game_id: i64) -> Result<SessionStats> {
-    session_stats(&sessions_path(), game_id)
+    session_stats(&sessions_path(), &playtime::ledger_path(), game_id)
+}
+
+#[tauri::command]
+fn playtime_preview(state: State<'_, AppState>) -> Result<Vec<PlaytimePreview>> {
+    let paths = state.paths.lock().unwrap().clone();
+    playtime::preview(&paths, &sessions_path(), &playtime::ledger_path())
+}
+
+#[tauri::command]
+fn sync_playtime(state: State<'_, AppState>) -> Result<PlaytimeSyncResult> {
+    let paths = state.paths.lock().unwrap().clone();
+    let game_running = state.running.lock().unwrap().is_some();
+    let backup_dir = LutrisPaths::deck_data_dir().join("backups");
+    playtime::sync(
+        &paths,
+        &sessions_path(),
+        &playtime::ledger_path(),
+        &backup_dir,
+        game_running,
+    )
 }
 
 #[tauri::command]
@@ -1511,6 +1532,8 @@ pub fn run() {
             get_home,
             get_last_session,
             get_session_stats,
+            playtime_preview,
+            sync_playtime,
             set_cover,
             add_local_game,
             add_rom_game,

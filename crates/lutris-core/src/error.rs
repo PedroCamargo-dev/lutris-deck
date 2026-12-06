@@ -87,6 +87,15 @@ pub enum LutrisError {
 
     #[error("YAML inválido: {0}")]
     Yaml(#[from] serde_yaml::Error),
+
+    #[error("O Lutris está aberto. Feche-o para sincronizar o tempo jogado.")]
+    PlaytimeLutrisRunning,
+
+    #[error("Há um jogo rodando. Feche-o antes de sincronizar o tempo jogado.")]
+    PlaytimeGameRunning,
+
+    #[error("O banco {0} está em modo WAL; a sincronização entre bancos não seria atômica.")]
+    PlaytimeJournalModeUnsupported(String),
 }
 
 impl LutrisError {
@@ -120,6 +129,9 @@ impl LutrisError {
             Self::Io(_) => "io_error",
             Self::Sqlite(_) => "sqlite_error",
             Self::Yaml(_) => "yaml_error",
+            Self::PlaytimeLutrisRunning => "playtime_lutris_running",
+            Self::PlaytimeGameRunning => "playtime_game_running",
+            Self::PlaytimeJournalModeUnsupported(_) => "playtime_journal_mode_unsupported",
         }
     }
 }

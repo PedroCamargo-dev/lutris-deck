@@ -110,4 +110,8 @@ pub struct SessionStats {
     pub total_ms: u64,
     pub count: u32,
     pub last: Option<SessionRecord>,
+    /// Já aplicado no `pga.db`.
+    pub synced_ms: u64,
+    /// Ainda no journal, esperando sync.
+    pub pending_ms: u64,
 }

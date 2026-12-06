@@ -148,14 +148,18 @@ fn aggregates_deck_sessions_per_game() {
     append_session(&journal, &record(1, 2_000, 300)).unwrap();
     append_session(&journal, &record(2, 500, 200)).unwrap();
 
-    let stats = session_stats(&journal, 1).unwrap();
+    let ledger = dir.path().join("playtime-sync.db");
+    let stats = session_stats(&journal, &ledger, 1).unwrap();
     assert_eq!(stats.count, 2);
     assert_eq!(stats.total_ms, 3_000);
+    assert_eq!(stats.pending_ms, 3_000);
+    assert_eq!(stats.synced_ms, 0);
     assert_eq!(stats.last.as_ref().unwrap().ended_at, 300);
 
-    let missing = session_stats(&dir.path().join("missing.jsonl"), 1).unwrap();
+    let missing = session_stats(&dir.path().join("missing.jsonl"), &ledger, 1).unwrap();
     assert_eq!(missing.count, 0);
     assert_eq!(missing.total_ms, 0);
+    assert_eq!(missing.pending_ms, 0);
 }
 
 #[test]

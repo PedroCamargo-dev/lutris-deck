@@ -104,7 +104,7 @@ pub fn sessions_path() -> PathBuf {
 
 /// Soma o tempo que o Deck registrou para um jogo. O `pga.db` continua sendo
 /// a fonte do tempo "do Lutris"; este é o tempo das sessões lançadas pelo Deck.
-pub fn session_stats(path: &Path, game_id: i64) -> Result<SessionStats> {
+pub fn session_stats(path: &Path, ledger: &Path, game_id: i64) -> Result<SessionStats> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -131,5 +131,13 @@ pub fn session_stats(path: &Path, game_id: i64) -> Result<SessionStats> {
             stats.last = Some(record);
         }
     }
+
+    let pending_ms = crate::playtime::pending_sessions(path, ledger)?
+        .iter()
+        .filter(|record| record.game_id == game_id)
+        .map(|record| record.duration_ms)
+        .fold(0u64, u64::saturating_add);
+    stats.pending_ms = pending_ms;
+    stats.synced_ms = stats.total_ms.saturating_sub(pending_ms);
     Ok(stats)
 }
