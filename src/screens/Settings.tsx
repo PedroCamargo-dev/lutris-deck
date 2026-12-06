@@ -53,8 +53,10 @@ export const SettingsScreen = forwardRef<
     onOpenLutris: () => void;
     onToast: (toast: Omit<ToastMessage, "id">) => void;
     onDeckSettingsChange: (settings: DeckSettings) => void;
+    onPlaytimeSynced: () => void;
     physicalPress: PhysicalPress | null;
     lutrisRunning: boolean;
+    gameRunning: boolean;
   }
 >(function SettingsScreen(
   {
@@ -63,8 +65,10 @@ export const SettingsScreen = forwardRef<
     onOpenLutris,
     onToast,
     onDeckSettingsChange,
+    onPlaytimeSynced,
     physicalPress,
     lutrisRunning,
+    gameRunning,
   },
   ref,
 ) {
@@ -457,7 +461,10 @@ export const SettingsScreen = forwardRef<
           <DeckPane
             physicalPress={physicalPress}
             onSaved={onDeckSettingsChange}
+            onPlaytimeSynced={onPlaytimeSynced}
             onToast={onToast}
+            lutrisRunning={lutrisRunning}
+            gameRunning={gameRunning}
           />
         )}
       </div>

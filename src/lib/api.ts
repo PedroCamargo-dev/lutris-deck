@@ -30,6 +30,8 @@ import type {
   LaunchResponse,
   LutrisSearchResult,
   NewGameInput,
+  PlaytimePreview,
+  PlaytimeSyncResult,
   Preflight,
   RawConfig,
   RomImportResult,
@@ -293,8 +295,45 @@ function demoAddRomGame(input: RomManualInput): Game {
   return created;
 }
 
-function demoRefreshGenres(onlyInstalled: boolean): void {
-  const genres = ["Action", "Role-Playing Game (RPG)", "Platformer", "Strategy"];
+const demoPendingPlaytime = new Map<number, { ms: number; lastEndedAt: number }>([
+  [demoGames[0]?.id ?? 1, { ms: 2 * 3_600_000 + 15 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 86_400 }],
+  [demoGames[2]?.id ?? 3, { ms: 45 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 3 * 86_400 }],
+]);
+
+function demoPlaytimePreview(): PlaytimePreview[] {
+  const rows: PlaytimePreview[] = [];
+  for (const [gameId, pending] of demoPendingPlaytime) {
+    const game = demoGames.find((item) => item.id === gameId);
+    if (!game) continue;
+    rows.push({
+      gameId,
+      name: game.name,
+      dbSeconds: game.playtimeSeconds,
+      pendingMs: pending.ms,
+      newSeconds: game.playtimeSeconds + pending.ms / 1000,
+      lastEndedAt: pending.lastEndedAt,
+    });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+function demoSyncPlaytime(): PlaytimeSyncResult {
+  let games = 0;
+  let sessions = 0;
+  let addedMs = 0;
+  for (const [gameId, pending] of demoPendingPlaytime) {
+    const game = demoGames.find((item) => item.id === gameId);
+    if (!game) continue;
+    game.playtimeSeconds += pending.ms / 1000;
+    games += 1;
+    sessions += 1;
+    addedMs += pending.ms;
+  }
+  demoPendingPlaytime.clear();
+  return { games, sessions, addedMs, skippedSessions: 0 };
+}
+
+function demoRefreshGenres(onlyInstalled: boolean): void {  const genres = ["Action", "Role-Playing Game (RPG)", "Platformer", "Strategy"];
   demoGames.forEach((game, index) => {
     if (onlyInstalled && !game.installed) return;
     if (game.genreState !== "missing") return;
@@ -590,9 +629,34 @@ export const api = {
 
   async sessionStats(gameId: number): Promise<SessionStats> {
     if (isDemo) {
-      return { totalMs: 0, count: 0, last: null };
+      const game = demoGames.find((item) => item.id === gameId);
+      const pending = demoPendingPlaytime.get(gameId)?.ms ?? 0;
+      const totalMs = (game?.playtimeSeconds ?? 0) * 1000;
+      return {
+        totalMs: totalMs + pending,
+        count: pending > 0 ? 1 : 0,
+        last: null,
+        syncedMs: totalMs,
+        pendingMs: pending,
+      };
     }
     return invoke<SessionStats>("get_session_stats", { gameId });
+  },
+
+  async playtimePreview(): Promise<PlaytimePreview[]> {
+    if (isDemo) {
+      await wait(200);
+      return demoPlaytimePreview();
+    }
+    return invoke<PlaytimePreview[]>("playtime_preview");
+  },
+
+  async syncPlaytime(): Promise<PlaytimeSyncResult> {
+    if (isDemo) {
+      await wait(450);
+      return demoSyncPlaytime();
+    }
+    return invoke<PlaytimeSyncResult>("sync_playtime");
   },
 
   async configSchema(force = false): Promise<SchemaResponse> {

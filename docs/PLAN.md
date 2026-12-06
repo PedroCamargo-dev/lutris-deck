@@ -277,13 +277,18 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
       pendentes e gêneros na tela do jogo.
 - [x] Nenhuma escrita no `pga.db` neste subprojeto.
 
-### 7.2 — Playtime (planejado; 0.7.0)
+### 7.2 — Playtime (concluído em 2026-12-06)
 
-- [ ] Ledger de sessões em SQLite separado, anexado ao `pga.db` na mesma
-      transação; idempotência por hash.
-- [ ] Sync manual com prévia, confirmação, backup e rollback; recusa WAL e
-      Lutris/jogo aberto.
-- [ ] `games.playtime` em horas; leitura converte horas → segundos.
+- [x] `db.rs` lê `games.playtime` como **horas** e converte para segundos.
+- [x] Backup via `VACUUM INTO` e restore com `integrity_check`, `rename` e
+      remoção de `-wal`/`-shm`; `flock` único para todos os escritores.
+- [x] Ledger `playtime-sync.db` (`0600`) anexado ao `pga.db` na mesma
+      transação; idempotência por hash em `applied_sessions`.
+- [x] Sync manual com prévia, confirmação, backup e rollback; recusa WAL,
+      Lutris aberto e jogo rodando.
+- [x] Sessões de jogos removidos viram `skipped_sessions` sem bloquear.
+- [x] `SessionStats` com `syncedMs`/`pendingMs`; painel em Ajustes e detalhes
+      no GamePage.
 
 ### 7.3 — i18n (planejado; 0.8.0)
 

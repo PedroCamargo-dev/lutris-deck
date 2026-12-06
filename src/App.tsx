@@ -1251,8 +1251,10 @@ export default function App() {
             onOpenLutris={handleOpenLutris}
             onToast={pushToast}
             onDeckSettingsChange={setDeckSettings}
+            onPlaytimeSynced={() => void refreshQuiet()}
             physicalPress={physicalPress}
             lutrisRunning={environment?.lutrisRunning ?? false}
+            gameRunning={Boolean(runningGame)}
           />
         )}
 

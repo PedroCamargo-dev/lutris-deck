@@ -200,22 +200,31 @@ impl LutrisPaths {
             if !name.chars().all(|c| c.is_ascii_digit()) {
                 continue;
             }
-            let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
+            let proc_dir = entry.path();
+
+            // `comm` é o nome real do processo; substring de cmdline dava
+            // falso positivo com `xdg-open https://lutris.net` e com o prefixo
+            // Wine do próprio jogo.
+            let comm = std::fs::read_to_string(proc_dir.join("comm")).unwrap_or_default();
+            if comm.trim() == "lutris" {
+                return true;
+            }
+
+            if let Ok(exe) = std::fs::read_link(proc_dir.join("exe")) {
+                let exe = exe.to_string_lossy();
+                let file = exe.rsplit('/').next().unwrap_or("");
+                if file == "lutris" || exe.contains("net.lutris.Lutris") {
+                    return true;
+                }
+            }
+
+            let Ok(cmdline) = std::fs::read(proc_dir.join("cmdline")) else {
                 continue;
             };
             let cmdline = String::from_utf8_lossy(&cmdline).replace('\0', " ");
-            let lower = cmdline.to_lowercase();
-            let is_our_app = lower.contains("lutris-deck")
-                || lower.contains("lutrisdeck")
-                || lower.contains("lutris-core")
-                || lower.contains("lutris deck");
-            let is_shell = lower.contains("/zsh")
-                || lower.contains("/bash")
-                || lower.contains("/bin/sh");
-            let looks_like_lutris = cmdline.contains("/usr/bin/lutris")
-                || cmdline.contains("net.lutris.Lutris")
-                || cmdline.contains("/lutris");
-            if looks_like_lutris && !is_our_app && !is_shell {
+            // Flatpak: o processo visível pode ser um wrapper, mas o alvo
+            // `net.lutris.Lutris` continua na linha de comando.
+            if cmdline.contains("net.lutris.Lutris") {
                 return true;
             }
         }

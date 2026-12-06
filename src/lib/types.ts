@@ -208,6 +208,26 @@ export interface SessionStats {
   totalMs: number;
   count: number;
   last: SessionRecord | null;
+  syncedMs: number;
+  pendingMs: number;
+}
+
+/** Uma linha da prévia de sincronização de playtime. */
+export interface PlaytimePreview {
+  gameId: number;
+  name: string;
+  dbSeconds: number;
+  pendingMs: number;
+  newSeconds: number;
+  lastEndedAt: number | null;
+}
+
+/** Resultado do sync de playtime. */
+export interface PlaytimeSyncResult {
+  games: number;
+  sessions: number;
+  addedMs: number;
+  skippedSessions: number;
 }
 
 export interface IgdbStatus {

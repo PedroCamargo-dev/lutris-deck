@@ -12,7 +12,7 @@ por runner e por jogo) com diff, backup, journal e undo.
 
 ---
 
-## O que já funciona (Marcos 1 a 7.1)
+## O que já funciona (Marcos 1 a 7.2)
 
 - **Leitura da biblioteca real** em `pga.db`, sempre em modo somente leitura.
 - **Detecção de caminhos** espelhando o Lutris 0.5.22:
@@ -106,8 +106,10 @@ por runner e por jogo) com diff, backup, journal e undo.
 > YAML no caminho estruturado — use o YAML bruto quando precisar do texto
 > exato.
 >
-> ⚠️ **Atenção:** o `pga.db` é aberto somente para leitura e **nunca** é
-> escrito pelo Deck, nem para configuração nem para playtime.
+> ⚠️ **Atenção:** o `pga.db` é aberto somente para leitura na navegação. O
+> Deck só escreve no banco em **Adicionar local**, **Importar ROMs**,
+> **Adicionar ROM manualmente** e **Sincronizar tempo do Deck**, sempre com o
+> Lutris fechado, backup e rollback.
 
 ### Caminhos da configuração
 
@@ -200,6 +202,27 @@ encontrado” vale 1 dia; um cache vencido continua visível até você atualiza
 **Atualizar** força a re-busca. Nenhuma escrita é feita no `pga.db`. Os nomes
 de gênero são exibidos como o Lutris devolve (canônico em inglês).
 
+## Tempo jogado (Marco 7.2)
+
+O Deck registra no journal `~/.local/share/lutris-deck/sessions.jsonl` cada
+sessão que lançou. Em **Ajustes → Deck → Tempo jogado → Ver prévia** você vê,
+por jogo, quanto o Lutris já tem, quanto está pendente e como ficaria depois.
+**Sincronizar** é sempre manual e:
+
+| Etapa | O que acontece |
+|---|---|
+| Prévia | Soma por jogo; sessões já sincronizadas não entram de novo. |
+| Confirmação | Recusa com Lutris aberto, jogo rodando ou banco em WAL. |
+| Backup | `VACUUM INTO` em `~/.local/share/lutris-deck/backups/pga.db-*` (`0600`). |
+| Escrita | `games.playtime += duração / 3.600.000` (horas) e `lastplayed`; o ledger e o `pga.db` ficam na **mesma transação**. |
+| Falha | Rollback e restauração do backup; nada fica pela metade. |
+| Idempotência | Cada sessão tem um hash em `playtime-sync.db`; o segundo sync não soma de novo. |
+
+Sessões de jogos removidos do Lutris são ignoradas com contagem e não bloqueiam
+as demais. O `Game.playtimeSeconds` agora converte corretamente **horas →
+segundos** para a UI. Um `flock` único serializa add local, add ROM, importação
+e sync.
+
 ## Tema, sons e performance (Marco 5)
 
 Em **Ajustes → Deck → Aparência e som**:
@@ -232,8 +255,6 @@ precisam ser validados na janela nativa.
 
 - **Flatpak** (decidido fora do Marco 5; AppImage/DEB/RPM já existem).
 - **i18n** e **modo sessão no login manager**.
-- Sincronizar o tempo jogado de volta no `pga.db`. O Deck só escreve no banco
-  em “Adicionar local”/“Importar ROMs”; o playtime fica no journal de sessões.
 - Atalho global “segurar Guide” no Wayland. Exige portal GlobalShortcuts ou
   regra udev/`input`.
 - Instaladores interativos: o Deck entrega a janela ao Lutris e retoma depois.
@@ -412,9 +433,9 @@ confiável para detectar crash.
 
 ## Segurança e dados
 
-- `pga.db` é aberto com `SQLITE_OPEN_READ_ONLY` e `PRAGMA query_only=ON`.
-- **Nenhuma escrita no banco do Lutris**, nem para configuração nem para
-  playtime.
+- `pga.db` é aberto com `SQLITE_OPEN_READ_ONLY` e `PRAGMA query_only=ON` na
+  navegação. As únicas escritas são adicionar jogo/ROM e o sync **manual** de
+  playtime; todas exigem Lutris fechado, backup, lock e rollback.
 - O escritor de YAML (`atomic_write_with_backup`) valida o YAML antes de tocar
   no original, copia o backup, grava em arquivo temporário no mesmo diretório,
   faz `fsync` e `rename` atômico.
@@ -477,6 +498,7 @@ lutris-deck/
 5. ~~Polimento: tema claro/escuro, sons, performance 1000+ e AppImage/DEB/RPM~~
    — 0.4.0. Flatpak, gênero, i18n, modo sessão e Guide no Wayland ficaram fora.
 6. ~~Marco 7.1: filtro por gênero com cache do lutris.net~~ — 0.6.0.
-7. Próximos passos: Marco 7.2 (sincronizar playtime com backup/rollback),
-   Marco 7.3 (i18n pt-BR/inglês), depois Flatpak/Flathub e modo sessão.
-   Roteiro completo em `docs/superpowers/specs/2026-12-06-marco-7-biblioteca-dados-i18n-design.md`.
+7. ~~Marco 7.2: sincronizar playtime com ledger, backup e rollback~~ — 0.7.0.
+8. Próximos passos: Marco 7.3 (i18n pt-BR/inglês), depois Flatpak/Flathub e
+   modo sessão. Roteiro completo em
+   `docs/superpowers/specs/2026-12-06-marco-7-biblioteca-dados-i18n-design.md`.

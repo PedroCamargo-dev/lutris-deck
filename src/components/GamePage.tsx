@@ -144,15 +144,20 @@ export function GamePage({
               <dd>{formatPlaytime(game.playtimeSeconds)}</dd>
             </div>
             <div>
-              <dt>No Deck</dt>
+              <dt>Sessões do Deck</dt>
               <dd>
-                {stats && stats.totalMs > 0
-                  ? formatDuration(stats.totalMs)
-                  : "Nenhuma sessão"}
                 {stats && stats.count > 0
-                  ? ` · ${stats.count} ${stats.count === 1 ? "sessão" : "sessões"}`
-                  : ""}
+                  ? `${stats.count} ${stats.count === 1 ? "sessão" : "sessões"}`
+                  : "Nenhuma sessão"}
               </dd>
+            </div>
+            <div>
+              <dt>Já sincronizado</dt>
+              <dd>{stats && stats.syncedMs > 0 ? formatDuration(stats.syncedMs) : "—"}</dd>
+            </div>
+            <div>
+              <dt>Pendente de sincronizar</dt>
+              <dd>{stats && stats.pendingMs > 0 ? formatDuration(stats.pendingMs) : "Nada"}</dd>
             </div>
             <div>
               <dt>Última sessão</dt>

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { ACTION_LABELS, PHYSICAL_LABELS } from "../../lib/controller";
 import { errorText } from "../../lib/errors";
+import { formatDuration, formatPlaytime } from "../../lib/format";
 import { configure as configureSounds, test as testSound } from "../../lib/sounds";
 import type {
   BehaviorSettings,
   ControllerMap,
   DeckSettings,
   PhysicalButton,
+  PlaytimePreview,
+  PlaytimeSyncResult,
   Theme,
   ToastMessage,
 } from "../../lib/types";
@@ -59,10 +62,16 @@ export function DeckPane({
   physicalPress,
   onSaved,
   onToast,
+  onPlaytimeSynced,
+  lutrisRunning,
+  gameRunning,
 }: {
   physicalPress: PhysicalPress | null;
   onSaved: (settings: DeckSettings) => void;
   onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onPlaytimeSynced: () => void;
+  lutrisRunning: boolean;
+  gameRunning: boolean;
 }) {
   const [settings, setSettings] = useState<DeckSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,6 +79,10 @@ export function DeckPane({
   const [capturing, setCapturing] = useState<keyof ControllerMap | null>(null);
   const [listAction, setListAction] = useState<keyof ControllerMap | null>(null);
   const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [preview, setPreview] = useState<PlaytimePreview[]>([]);
+  const [syncing, setSyncing] = useState(false);
 
   const captureBaseline = useRef(0);
   const capturePanel = useRef<HTMLDivElement>(null);
@@ -254,6 +267,59 @@ export function DeckPane({
     configureSounds({ enabled: true });
     testSound();
   }, [settings]);
+
+  const openPlaytimePreview = useCallback(async () => {
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    setPreview([]);
+    try {
+      setPreview(await api.playtimePreview());
+    } catch (cause) {
+      setPreviewOpen(false);
+      onToast({
+        tone: "danger",
+        title: "Não foi possível calcular a prévia",
+        detail: errorText(cause),
+      });
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, [onToast]);
+
+  const confirmPlaytimeSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const result: PlaytimeSyncResult = await api.syncPlaytime();
+      setPreviewOpen(false);
+      onPlaytimeSynced();
+      if (result.sessions === 0) {
+        onToast({
+          tone: "success",
+          title: "Nada novo para sincronizar",
+          detail: result.skippedSessions
+            ? `${result.skippedSessions} sessão(ões) de jogos removidos foram ignoradas.`
+            : undefined,
+        });
+      } else {
+        onToast({
+          tone: "success",
+          title: `${result.sessions} sessão(ões) sincronizadas`,
+          detail: `${formatDuration(result.addedMs)} em ${result.games} jogo(s).`,
+        });
+      }
+    } catch (cause) {
+      onToast({
+        tone: "danger",
+        title: "Não foi possível sincronizar o tempo",
+        detail: errorText(cause),
+      });
+    } finally {
+      setSyncing(false);
+    }
+  }, [onPlaytimeSynced, onToast]);
+
+  const playtimeBlocked = lutrisRunning || gameRunning;
+  const totalPending = preview.reduce((sum, row) => sum + row.pendingMs, 0);
 
   if (loading && !settings) {
     return (
@@ -482,6 +548,40 @@ export function DeckPane({
         </div>
       </section>
 
+      <section className="deck-section" aria-label="Tempo jogado">
+        <div className="deck-section__head">
+          <h2>Tempo jogado</h2>
+          <p>
+            O Deck registra as sessões que lançou. Sincronizar grava esse tempo
+            no <code>pga.db</code> do Lutris, com backup e transação.
+          </p>
+        </div>
+
+        <div className="deck-list">
+          <div className="deck-row">
+            <div className="deck-row__text">
+              <span className="deck-row__title">Sincronizar tempo do Deck</span>
+              <span className="deck-row__help">
+                {playtimeBlocked
+                  ? "Feche o Lutris e o jogo para liberar a sincronização."
+                  : "Manual, com prévia e confirmação. Nunca roda sozinho."}
+              </span>
+            </div>
+            <div className="deck-row__actions">
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-focusable
+                disabled={saving || syncing || playtimeBlocked}
+                onClick={() => void openPlaytimePreview()}
+              >
+                Ver prévia…
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <p className="deck-note">
         Guide continua fixo: segure para voltar ao jogo. O mapeamento vale na
         hora, sem reiniciar. Tema, sons e desempenho fazem parte do Marco 5;
@@ -540,6 +640,83 @@ export function DeckPane({
           onPick={pickPhysical}
           onClose={() => setListAction(null)}
         />
+      )}
+
+      {previewOpen && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Prévia da sincronização"
+        >
+          <div
+            className="modal-overlay__scrim"
+            onClick={syncing ? undefined : () => setPreviewOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="modal-panel playtime-preview">
+            <header className="modal-head">
+              <h2 className="modal-title">Prévia da sincronização</h2>
+              <p className="modal-message">
+                O tempo do Deck será somado ao tempo que o Lutris já registra.
+                Um backup do <code>pga.db</code> é criado antes.
+              </p>
+            </header>
+
+            {previewLoading ? (
+              <p className="modal-hint">Calculando…</p>
+            ) : preview.length === 0 ? (
+              <p className="modal-hint">
+                Nenhuma sessão pendente. Nada será escrito no banco.
+              </p>
+            ) : (
+              <div className="playtime-preview__table" role="table">
+                <div className="playtime-preview__row playtime-preview__row--head" role="row">
+                  <span role="columnheader">Jogo</span>
+                  <span role="columnheader">No Lutris</span>
+                  <span role="columnheader">Do Deck</span>
+                  <span role="columnheader">Depois</span>
+                </div>
+                {preview.map((row) => (
+                  <div className="playtime-preview__row" role="row" key={row.gameId}>
+                    <span role="cell">{row.name}</span>
+                    <span role="cell">{formatPlaytime(row.dbSeconds)}</span>
+                    <span role="cell">{formatDuration(row.pendingMs)}</span>
+                    <span role="cell">{formatPlaytime(row.newSeconds)}</span>
+                  </div>
+                ))}
+                <div className="playtime-preview__row playtime-preview__row--total" role="row">
+                  <span role="cell">Total pendente</span>
+                  <span role="cell" />
+                  <span role="cell">{formatDuration(totalPending)}</span>
+                  <span role="cell" />
+                </div>
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                data-focusable
+                data-modal-close
+                disabled={syncing}
+                onClick={() => setPreviewOpen(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                data-focusable
+                disabled={syncing || previewLoading || preview.length === 0}
+                onClick={() => void confirmPlaytimeSync()}
+              >
+                {syncing ? "Sincronizando…" : "Sincronizar"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
