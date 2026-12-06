@@ -452,6 +452,29 @@ async fn add_local_game(
 }
 
 #[tauri::command]
+fn list_rom_platforms() -> Vec<lutris_core::roms::RomPlatform> {
+    lutris_core::roms::rom_platforms().to_vec()
+}
+
+#[tauri::command]
+fn inspect_rom(path: String) -> lutris_core::roms::RomInspection {
+    lutris_core::roms::inspect_rom(Path::new(&path))
+}
+
+#[tauri::command]
+async fn add_rom_game(
+    state: State<'_, AppState>,
+    input: lutris_core::acquisition::RomManualInput,
+) -> Result<Game> {
+    let paths = state.paths.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        lutris_core::acquisition::add_rom_game(&paths, &input)
+    })
+    .await
+    .map_err(|error| LutrisError::Config(format!("adição da ROM falhou: {error}")))?
+}
+
+#[tauri::command]
 fn set_cover(state: State<'_, AppState>, id: i64, source_path: String) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
     let game = Library::open(paths.clone())?.game(id)?;
@@ -1330,6 +1353,9 @@ pub fn run() {
             get_session_stats,
             set_cover,
             add_local_game,
+            add_rom_game,
+            list_rom_platforms,
+            inspect_rom,
             igdb_status,
             save_igdb_credentials,
             fetch_igdb_cover,
