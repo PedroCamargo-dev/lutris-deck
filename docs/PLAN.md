@@ -235,14 +235,19 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Resultado persistente ao voltar à tela e smoke real da lixeira, de um
       segundo layout (Kron4ek) e do cancelamento durante a extração.
 
-## Marco 5 — polimento
+## Marco 5 — polimento (concluído em 2026-12-06, com limites)
 
-- [ ] Sons de navegação opcionais e tema claro/escuro.
-- [ ] Modo sessão no login manager (opcional).
-- [ ] Atalho “segurar Guide” via portal/udev, se o ambiente permitir.
-- [ ] Perf: 1000+ jogos, memória, tempo de boot, cache de miniaturas.
-- [ ] Empacotamento AppImage/deb/rpm + Flatpak.
-- [ ] Teste com controles Xbox/PlayStation/Switch reais.
+- [x] Sons de navegação opcionais e tema claro/escuro.
+- [ ] Modo sessão no login manager (opcional; fora deste marco).
+- [ ] Atalho “segurar Guide” via portal/udev (fora deste marco; depende do ambiente).
+- [x] Perf: 1000+ jogos, memória, tempo de boot, cache de capas (LRU).
+      Medido no preview/backend: FCP ~430 ms, filtro 18–35 ms, `games()` 27/135 ms
+      (1000/5000); capas com LRU de 48 MB/240. Miniaturas em disco ficaram
+      condicionais e não foram necessárias na medição; capas reais no nativo e
+      áudio controller-only ficam para validação manual.
+- [x] Empacotamento AppImage/deb/rpm. **Flatpak ficou fora** deste marco.
+- [ ] Teste com controles Xbox/PlayStation/Switch reais (depende do hardware).
+- [x] Migração dos ajustes do Deck para v2 preservando o mapeamento.
 
 ## Regras do projeto
 

@@ -12,7 +12,7 @@ por runner e por jogo) com diff, backup, journal e undo.
 
 ---
 
-## O que já funciona (Marcos 1 a 4)
+## O que já funciona (Marcos 1 a 5)
 
 - **Leitura da biblioteca real** em `pga.db`, sempre em modo somente leitura.
 - **Detecção de caminhos** espelhando o Lutris 0.5.22:
@@ -59,6 +59,12 @@ por runner e por jogo) com diff, backup, journal e undo.
 - **Runners** (Marco 4): versões de Wine/Proton do lutris.net com tamanho, uso
   por jogo, download com progresso/cancelamento, verificação e remoção para a
   lixeira. Runners não-Wine continuam delegados ao Lutris.
+- **Tema claro/escuro** (Marco 5): “papel quente” no claro, persistido nos
+  ajustes do Deck (schema v2, migra v1) e aplicado antes do primeiro paint útil.
+- **Sons de navegação** opcionais (Marco 5): foco, confirmar, voltar e erro,
+  desligados por padrão, com botão de teste.
+- **Performance** (Marco 5): Home limitada a 24 por fileira com “Ver todos”,
+  cache de capas LRU por 48 MB/240 entradas e boot sem esperar a lista inteira.
 
 ## Configuração (Marco 3)
 
@@ -168,13 +174,45 @@ O resultado da última instalação/remoção fica guardado: se você sair da te
 durante o download, o Deck mostra o desfecho ao voltar — inclusive falhas e
 cancelamentos.
 
+## Tema, sons e performance (Marco 5)
+
+Em **Ajustes → Deck → Aparência e som**:
+
+| Ajuste | O que faz |
+|---|---|
+| Tema | Escuro (padrão) ou claro “papel quente”; salva na hora e persiste. |
+| Sons de navegação | Foco, confirmar, voltar e erro; desligado por padrão, com “Testar som”. |
+
+O tema claro cobre Home, Biblioteca, Jogo, Ajustes, Adicionar, Runners,
+Sistema, busca, teclado virtual, modais, toasts e foco. A arte de fallback
+(gradientes/monogramas de capa ausente) continua escura nos dois temas, de
+propósito, como um pôster.
+
+**Performance medida (2026-12-06):**
+
+| Cenário | Medição |
+|---|---|
+| Preview com `?bench=1000` | FCP ~440 ms; Home → Biblioteca 28 ms; filtro 18 ms |
+| Preview com `?bench=5000` | FCP ~428 ms; Home → Biblioteca 28 ms; filtro 35 ms |
+| Backend `Library::games()` | 27 ms (1000) / 135 ms (5000) |
+
+Reproduza com `python3 scripts/bench_fixture.py --count 1000 --out /tmp/lutris-deck-bench`
+e `LUTRIS_DECK_DATA_DIR`/`LUTRIS_DECK_CONFIG_DIR` apontando para a fixture no
+app nativo; no preview, abra `http://localhost:1420/?bench=1000` (ou `5000`).
+O preview mede layout/filtro/rolagem; capas reais e áudio controller-only
+precisam ser validados na janela nativa.
+
 ## O que ainda não existe (honesto)
 
-- Tema claro, i18n e sons (Marco 5).
+- **Flatpak** (decidido fora do Marco 5; AppImage/DEB/RPM já existem).
+- **Filtro por gênero:** a API de lista do Lutris não devolve gênero e o
+  endpoint de detalhe exige uma requisição por jogo; fica para um
+  enriquecimento em cache depois.
+- **i18n** e **modo sessão no login manager**.
 - Sincronizar o tempo jogado de volta no `pga.db`. O Deck só escreve no banco
   em “Adicionar local”/“Importar ROMs”; o playtime fica no journal de sessões.
 - Atalho global “segurar Guide” no Wayland. Exige portal GlobalShortcuts ou
-  regra udev/`input`; fica para o Marco 5.
+  regra udev/`input`.
 - Instaladores interativos: o Deck entrega a janela ao Lutris e retoma depois.
 - **Lançar com o Lutris aberto.** O `lutris -b` é encaminhado para a instância
   já aberta (GApplication) e o script vai para o CWD dela. O Deck exige o
@@ -289,7 +327,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 pnpm build
 ```
 
-Hoje são **114 testes** no `lutris-core` (1 ignorado de rede) e **7 no
+Hoje são **114 testes** no `lutris-core` (1 ignorado de rede) e **11 no
 `src-tauri`**. Os testes do adaptador cobrem:
 
 - leitura de biblioteca com capas, favoritos e flags;
@@ -392,15 +430,17 @@ Alvos configurados: **AppImage**, **deb** e **rpm**.
 ```
 lutris-deck/
 ├── crates/lutris-core/      # adaptador isolado + testes
-│   ├── src/{paths,db,cli,config,settings,schema,env,launch,model,error}.rs
+│   ├── src/{paths,db,cli,config,settings,schema,env,launch,model,error,runners}.rs
 │   ├── src/schema.py        # catálogo de opções do Lutris (JSON)
-│   └── tests/{adapter,settings,schema}.rs
+│   └── tests/{adapter,settings,schema,runners}.rs
 ├── src/                     # React + TS
 │   ├── components/          # TopBar, Hero, Grid, painel, overlay...
 │   ├── components/settings/ # ConfigPane, OptionRow, RawEditor, History...
-│   ├── screens/             # Library, Settings, System
-│   ├── lib/                 # api, focus, gamepad, settings-draft, demo
+│   ├── screens/             # Library, AddGames, Runners, Settings, System
+│   ├── lib/                 # api, focus, gamepad, sounds, demo, visual
 │   └── styles/              # tokens, base, app
+├── public/sounds/           # WAVs de navegação (gerados por scripts/)
+├── scripts/                 # generate_sounds.py, bench_fixture.py
 ├── src-tauri/               # comandos Tauri + gilrs + supervisão
 │   ├── src/{lib,gamepad,deck_settings}.rs
 │   └── tauri.conf.json
@@ -413,5 +453,7 @@ lutris-deck/
 
 4. ~~Instalação pela API do lutris.net + gerenciador de runners/versões de Wine~~
    — adicionar jogos na 0.2.0; runners na 0.3.0.
-5. Polimento: sons, temas, modo sessão no login manager, atalho Guide (se o
-   ambiente permitir), pré-visualização de capa e filtro por gênero.
+5. ~~Polimento: tema claro/escuro, sons, performance 1000+ e AppImage/DEB/RPM~~
+   — 0.4.0. Flatpak, gênero, i18n, modo sessão e Guide no Wayland ficaram fora.
+6. Próximos passos: Flatpak/Flathub, filtro por gênero com cache, i18n e
+   sincronização de playtime com backup/rollback.
