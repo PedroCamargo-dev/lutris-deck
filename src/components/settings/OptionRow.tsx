@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ConfigEntry } from "../../lib/types";
+import { t } from "../../lib/i18n";
 import { OriginBadge } from "./OriginBadge";
 
 export function OptionRow({
@@ -19,14 +20,14 @@ export function OptionRow({
         <div className="option-row__title">
           <span>{entry.label}</span>
           <OriginBadge origin={entry.origin} overridden={entry.overridden} />
-          {dirty && <span className="option-row__dirty">alterado</span>}
+          {dirty && <span className="option-row__dirty">{t("alterado")}</span>}
         </div>
         {entry.help && <p className="option-row__help">{entry.help}</p>}
         {entry.dynamicDefault && (entry.effective === null || entry.effective === undefined) && (
-          <p className="option-row__help">O padrão é dinâmico e não pôde ser resolvido; defina um valor.</p>
+          <p className="option-row__help">{t("O padrão é dinâmico e não pôde ser resolvido; defina um valor.")}</p>
         )}
         {entry.dynamicChoices && !entry.choices?.length && (
-          <p className="option-row__help">As escolhas são dinâmicas; use o campo de texto.</p>
+          <p className="option-row__help">{t("As escolhas são dinâmicas; use o campo de texto.")}</p>
         )}
         <code className="option-row__key">{entry.section}.{entry.option}</code>
       </div>

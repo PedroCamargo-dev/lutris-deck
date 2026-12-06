@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../../lib/i18n";
 import type { DiffRow } from "../../lib/settings-draft";
 
 export function DiffModal({
@@ -42,16 +43,16 @@ export function DiffModal({
       className="modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Revisar alterações"
+      aria-label={t("Revisar alterações")}
     >
       <div className="modal-overlay__scrim" onClick={saving ? undefined : onClose} aria-hidden="true" />
       <div className="modal-panel diff-modal" ref={panelRef}>
         <header className="modal-head">
-          <h2 className="modal-title">Revisar alterações</h2>
+          <h2 className="modal-title">{t("Revisar alterações")}</h2>
           <p className="modal-hint">
             {rows.length === 1
-              ? "1 alteração será gravada no arquivo."
-              : `${rows.length} alterações serão gravadas no arquivo.`}
+              ? t("1 alteração será gravada no arquivo.")
+              : t("{count} alterações serão gravadas no arquivo.", { count: rows.length })}
           </p>
         </header>
 
@@ -66,7 +67,7 @@ export function DiffModal({
               </span>
             </div>
           ))}
-          {rows.length === 0 && <p className="modal-hint">Nada para salvar.</p>}
+          {rows.length === 0 && <p className="modal-hint">{t("Nada para salvar.")}</p>}
         </div>
 
         <div className="modal-actions">
@@ -81,7 +82,7 @@ export function DiffModal({
             disabled={saving}
             onClick={onClose}
           >
-            Cancelar
+            {t("Cancelar")}
           </button>
           <button
             type="button"

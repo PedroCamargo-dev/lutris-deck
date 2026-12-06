@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { t } from "../../lib/i18n";
 import { ACCENTS, ROWS } from "../SearchOverlay";
 
 const SYMBOLS = ["=", ":", "/", "\\", ".", "_", "-", "+", ";", ",", '"', "'"];
@@ -129,10 +130,10 @@ export function TextPrompt({
           <span className="search-display__caret" aria-hidden="true" />
         </div>
         {mode === "number" && (
-          <p className="prompt-hint">Números, vírgula e ponto. Aplicar valida o valor.</p>
+          <p className="prompt-hint">{t("Números, vírgula e ponto. Aplicar valida o valor.")}</p>
         )}
 
-        <div className="search-accents prompt-symbols" aria-label="Símbolos">
+        <div className="search-accents prompt-symbols" aria-label={t("Símbolos")}>
           {SYMBOLS.map((symbol) => (
             <button
               key={symbol}
@@ -146,7 +147,7 @@ export function TextPrompt({
           ))}
         </div>
 
-        <div className="search-accents" aria-label="Acentos">
+        <div className="search-accents" aria-label={t("Acentos")}>
           {ACCENTS.map((letter) => (
             <button
               key={letter}
@@ -181,9 +182,7 @@ export function TextPrompt({
                   className="search-key search-key--accent"
                   data-focusable
                   onClick={() => append(" ")}
-                >
-                  espaço
-                </button>
+                >{t("espaço")}</button>
               )}
             </div>
           ))}
@@ -195,34 +194,26 @@ export function TextPrompt({
             className="search-key search-key--wide"
             data-focusable
             onClick={backspace}
-          >
-            Apagar
-          </button>
+          >{t("Apagar")}</button>
           <button
             type="button"
             className="search-key search-key--wide"
             data-focusable
             onClick={() => setValue("")}
-          >
-            Limpar
-          </button>
+          >{t("Limpar")}</button>
           <button
             type="button"
             className="search-key search-key--wide search-key--primary"
             data-focusable
             onClick={apply}
-          >
-            Aplicar
-          </button>
+          >{t("Aplicar")}</button>
           <button
             type="button"
             className="search-key search-key--wide"
             data-focusable
             data-modal-close
             onClick={onCancel}
-          >
-            Cancelar
-          </button>
+          >{t("Cancelar")}</button>
         </div>
 
         <p className="search-hint">

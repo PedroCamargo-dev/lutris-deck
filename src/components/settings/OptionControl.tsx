@@ -1,4 +1,5 @@
 import type { ConfigEntry } from "../../lib/types";
+import { t } from "../../lib/i18n";
 import { formatValue } from "../../lib/settings-draft";
 
 function choiceLabel(entry: ConfigEntry, value: unknown): string {
@@ -13,9 +14,9 @@ function isUnset(value: unknown): boolean {
 }
 
 function valueText(value: unknown): string {
-  if (isUnset(value)) return "Herdado";
+  if (isUnset(value)) return t("Herdado");
   const text = formatValue(value);
-  return text === "" ? "(vazio)" : text;
+  return text === "" ? t("(vazio)") : text;
 }
 
 function ValueButton({
@@ -80,8 +81,8 @@ export function OptionControl({
         data-focusable
         onClick={() => onToggle(!value)}
       >
-        {value ? "Ligado" : "Desligado"}
-        {inherited && <span className="option-toggle__inherited">herdado</span>}
+        {value ? t("Ligado") : t("Desligado")}
+        {inherited && <span className="option-toggle__inherited">{t("herdado")}</span>}
       </button>
     );
   }
@@ -93,7 +94,7 @@ export function OptionControl({
   ) {
     return (
       <ValueButton
-        text={isUnset(value) ? "Herdado" : choiceLabel(entry, value)}
+        text={isUnset(value) ? t("Herdado") : choiceLabel(entry, value)}
         unset={isUnset(value)}
         dirty={dirty}
         onClick={onRequestChoice}
@@ -106,7 +107,11 @@ export function OptionControl({
       value && typeof value === "object" ? Object.keys(value).length : 0;
     return (
       <ValueButton
-        text={`Editar mapa (${count} ${count === 1 ? "chave" : "chaves"})`}
+        text={
+          count === 1
+            ? t("Editar mapa ({count} chave)", { count })
+            : t("Editar mapa ({count} chaves)", { count })
+        }
         dirty={dirty}
         onClick={onRequestMapping}
       />
@@ -132,17 +137,13 @@ export function OptionControl({
           className="btn btn--ghost btn--compact"
           data-focusable
           onClick={onPickPath}
-        >
-          Escolher…
-        </button>
+        >{t("Escolher…")}</button>
         <button
           type="button"
           className="btn btn--ghost btn--compact"
           data-focusable
           onClick={() => onRequestText("text")}
-        >
-          Digitar
-        </button>
+        >{t("Digitar")}</button>
       </div>
     );
   }

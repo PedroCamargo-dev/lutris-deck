@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { api, isDemo } from "../lib/api";
 import { errorText } from "../lib/errors";
+import { getLanguage, t } from "../lib/i18n";
+import type { MessageKey } from "../lib/i18n";
 import type {
   Preflight,
   RunnerDone,
@@ -26,31 +28,38 @@ type InstallTarget = {
   preflight: Preflight;
 };
 
-const PHASE_LABEL: Record<string, string> = {
+const PHASE_LABEL: Record<string, MessageKey> = {
   checking: "Checando espaço",
   downloading: "Baixando",
   extracting: "Extraindo",
   verifying: "Verificando",
 };
 
+function phaseLabel(phase: string): string {
+  const key = PHASE_LABEL[phase];
+  return key ? t(key) : phase;
+}
+
 const MB = 1024 * 1024;
 
 function formatSize(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) {
-    return "tamanho desconhecido";
+    return t("tamanho desconhecido");
   }
   const megabytes = bytes / MB;
   if (megabytes >= 1024) {
     const gigabytes = megabytes / 1024;
-    return `${gigabytes.toLocaleString("pt-BR", {
+    return `${gigabytes.toLocaleString(getLanguage(), {
       maximumFractionDigits: 1,
     })} GB`;
   }
-  return `${Math.max(1, Math.round(megabytes)).toLocaleString("pt-BR")} MB`;
+  return `${Math.max(1, Math.round(megabytes)).toLocaleString(getLanguage())} MB`;
 }
 
 function gamesUsingLabel(count: number): string {
-  return count === 1 ? "1 jogo usa esta versão" : `${count} jogos usam esta versão`;
+  return count === 1
+    ? t("1 jogo usa esta versão")
+    : t("{count} jogos usam esta versão", { count });
 }
 
 function missingBytes(preflight: Preflight): number {
@@ -80,12 +89,21 @@ function installMessage({ version, preflight }: InstallTarget): string {
       : "tamanho desconhecido";
 
   if (!preflight.ok) {
-    return `${version.folder} precisa de ${required} livres para baixar e extrair, mas só há ${free}. Faltam ${formatSize(
-      missingBytes(preflight),
-    )}. Libere espaço e verifique de novo — nada foi baixado.`;
+    return t(
+      "{folder} precisa de {required} livres para baixar e extrair, mas só há {free}. Faltam {missing}. Libere espaço e verifique de novo — nada foi baixado.",
+      {
+        folder: version.folder,
+        required,
+        free,
+        missing: formatSize(missingBytes(preflight)),
+      },
+    );
   }
 
-  return `Download de ${download}. O Deck exige ${required} livres (há ${free}) e publica a pasta ${version.folder} em runners/wine. Feche o Lutris e encerre qualquer jogo antes de confirmar.`;
+  return t(
+    "Download de {download}. O Deck exige {required} livres (há {free}) e publica a pasta {folder} em runners/wine. Feche o Lutris e encerre qualquer jogo antes de confirmar.",
+    { download, required, free, folder: version.folder },
+  );
 }
 
 function removeMessage(version: WineVersionInfo): string {
@@ -93,28 +111,28 @@ function removeMessage(version: WineVersionInfo): string {
 
   if (version.health === "incomplete") {
     parts.push(
-      `A pasta ${version.folder} está incompleta (sem bin/wine, dist/bin/wine ou files/bin/wine). Remover limpa o que sobrou.`,
+      t("A pasta {folder} está incompleta (sem bin/wine, dist/bin/wine ou files/bin/wine). Remover limpa o que sobrou.", { folder: version.folder }),
     );
   } else {
     parts.push(
-      `A pasta ${version.folder} vai para a lixeira do sistema. O Deck nunca apaga em definitivo.`,
+      t("A pasta {folder} vai para a lixeira do sistema. O Deck nunca apaga em definitivo.", { folder: version.folder }),
     );
   }
 
   const used = version.usedBy ?? [];
   if (used.length > 0) {
     parts.push(
-      `Jogos que usam esta versão: ${used
-        .map((game) => game.name)
-        .join(", ")}. Eles vão precisar de outra versão no Lutris.`,
+      t("Jogos que usam esta versão: {games}. Eles vão precisar de outra versão no Lutris.", {
+        games: used.map((game) => game.name).join(", "),
+      }),
     );
   } else {
-    parts.push("Nenhum jogo aponta explicitamente para esta versão.");
+    parts.push(t("Nenhum jogo aponta explicitamente para esta versão."));
   }
 
   if (version.recommended) {
     parts.push(
-      "Esta é a versão recomendada pelo Lutris: novos jogos podem escolhê-la e ela deixa de aparecer até ser instalada de novo.",
+      t("Esta é a versão recomendada pelo Lutris: novos jogos podem escolhê-la e ela deixa de aparecer até ser instalada de novo."),
     );
   }
 
@@ -153,8 +171,8 @@ export function RunnersScreen({
     (action: string) => {
       onToast({
         tone: "info",
-        title: "Indisponível na demonstração",
-        detail: `${action} só funciona na janela nativa “Lutris Deck”.`,
+        title: t("Indisponível na demonstração"),
+        detail: t("{action} só funciona na janela nativa “Lutris Deck”.", { action }),
       });
     },
     [onToast],
@@ -188,18 +206,18 @@ export function RunnersScreen({
         onToast({
           tone: "success",
           title: `${done.folder} instalada`,
-          detail: done.message || "A versão já está disponível no Lutris.",
+          detail: done.message || t("A versão já está disponível no Lutris."),
         });
       } else if (done.status === "cancelled") {
         onToast({
           tone: "info",
-          title: "Instalação cancelada",
+          title: t("Instalação cancelada"),
           detail: done.message || "Nada foi publicado.",
         });
       } else {
         onToast({
           tone: "danger",
-          title: "A instalação falhou",
+          title: t("A instalação falhou"),
           detail: done.message,
         });
       }
@@ -294,15 +312,15 @@ export function RunnersScreen({
   const startInstall = useCallback(
     async (version: WineVersionInfo) => {
       if (isDemo) {
-        demoUnavailable("Instalar versões de Wine");
+        demoUnavailable(t("Instalar versões de Wine"));
         return;
       }
       if (installBlocked) return;
       if (!version.url) {
         onToast({
           tone: "info",
-          title: "Sem link de download",
-          detail: "O lutris.net não publicou um endereço para esta versão.",
+          title: t("Sem link de download"),
+          detail: t("O lutris.net não publicou um endereço para esta versão."),
         });
         return;
       }
@@ -319,7 +337,7 @@ export function RunnersScreen({
       } catch (error) {
         onToast({
           tone: "danger",
-          title: "Não foi possível checar o espaço",
+          title: t("Não foi possível checar o espaço"),
           detail: errorText(error),
         });
       } finally {
@@ -337,7 +355,7 @@ export function RunnersScreen({
     }
     if (isDemo) {
       setInstallTarget(null);
-      demoUnavailable("Instalar versões de Wine");
+      demoUnavailable(t("Instalar versões de Wine"));
       return;
     }
     setInstalling(true);
@@ -351,18 +369,18 @@ export function RunnersScreen({
           downloaded: 0,
           total: 0,
           percent: 0,
-          message: "Preparando a instalação…",
+          message: t("Preparando a instalação…"),
         },
       );
       onToast({
         tone: "info",
-        title: "Instalação iniciada",
+        title: t("Instalação iniciada"),
         detail: target.version.folder,
       });
     } catch (error) {
       onToast({
         tone: "danger",
-        title: "Não foi possível iniciar a instalação",
+        title: t("Não foi possível iniciar a instalação"),
         detail: errorText(error),
       });
     } finally {
@@ -372,7 +390,7 @@ export function RunnersScreen({
 
   const cancelInstall = useCallback(async () => {
     if (isDemo) {
-      demoUnavailable("Cancelar downloads");
+      demoUnavailable(t("Cancelar downloads"));
       return;
     }
     setCancelBusy(true);
@@ -380,13 +398,13 @@ export function RunnersScreen({
       await api.cancelRunnerInstall();
       onToast({
         tone: "info",
-        title: "Cancelamento pedido",
-        detail: "A instalação para no próximo ponto de checagem e limpa os temporários.",
+        title: t("Cancelamento pedido"),
+        detail: t("A instalação para no próximo ponto de checagem e limpa os temporários."),
       });
     } catch (error) {
       onToast({
         tone: "danger",
-        title: "Não foi possível cancelar",
+        title: t("Não foi possível cancelar"),
         detail: errorText(error),
       });
       setCancelBusy(false);
@@ -396,7 +414,7 @@ export function RunnersScreen({
   const startRemove = useCallback(
     (version: WineVersionInfo) => {
       if (isDemo) {
-        demoUnavailable("Remover versões");
+        demoUnavailable(t("Remover versões"));
         return;
       }
       if (installBlocked) return;
@@ -410,7 +428,7 @@ export function RunnersScreen({
     if (!target) return;
     if (isDemo) {
       setRemoveTarget(null);
-      demoUnavailable("Remover versões");
+      demoUnavailable(t("Remover versões"));
       return;
     }
     setRemoving(true);
@@ -419,8 +437,8 @@ export function RunnersScreen({
       setRemoveTarget(null);
       onToast({
         tone: "success",
-        title: `${target.folder} removida`,
-        detail: "A pasta foi para a lixeira do sistema.",
+        title: t("{folder} removida", { folder: target.folder }),
+        detail: t("A pasta foi para a lixeira do sistema."),
       });
       void load();
     } catch (error) {
@@ -429,11 +447,11 @@ export function RunnersScreen({
         tone: "danger",
         title:
           code === "runner_trash_failed"
-            ? "A lixeira não aceitou a remoção"
-            : "Não foi possível remover",
+            ? t("A lixeira não aceitou a remoção")
+            : t("Não foi possível remover"),
         detail:
           code === "runner_trash_failed"
-            ? `${errorText(error)} Nada foi apagado.`
+            ? t("{message} Nada foi apagado.", { message: errorText(error) })
             : errorText(error),
       });
     } finally {
@@ -443,7 +461,7 @@ export function RunnersScreen({
 
   const openLutris = useCallback(async () => {
     if (isDemo) {
-      demoUnavailable("Abrir o Lutris");
+      demoUnavailable(t("Abrir o Lutris"));
       return;
     }
     try {
@@ -451,7 +469,7 @@ export function RunnersScreen({
     } catch (error) {
       onToast({
         tone: "danger",
-        title: "Não foi possível abrir o Lutris",
+        title: t("Não foi possível abrir o Lutris"),
         detail: errorText(error),
       });
     }
@@ -460,7 +478,7 @@ export function RunnersScreen({
   const progressPercent = progress ? percentOf(progress) : 0;
 
   return (
-    <section className="screen runners" aria-label="Runners" data-scroll-root>
+    <section className="screen runners" aria-label={t("Runners")} data-scroll-root>
       <header className="runners__head">
         <button
           type="button"
@@ -468,14 +486,10 @@ export function RunnersScreen({
           data-focusable
           onClick={onBack}
         >
-          <ArrowLeft size={16} aria-hidden="true" /> Voltar
-        </button>
+          <ArrowLeft size={16} aria-hidden="true" />{t("Voltar")}</button>
         <div className="runners__title">
-          <h1>Runners</h1>
-          <p>
-            Baixe versões do Wine/Proton, veja o espaço em disco e remova para a
-            lixeira sem apagar nada em definitivo.
-          </p>
+          <h1>{t("Runners")}</h1>
+          <p>{t("Baixe versões do Wine/Proton, veja o espaço em disco e remova para a lixeira sem apagar nada em definitivo.")}</p>
         </div>
         <div className="runners__actions">
           <button
@@ -486,7 +500,7 @@ export function RunnersScreen({
             onClick={() => void load()}
           >
             <RefreshCw size={15} aria-hidden="true" />
-            {loading ? "Consultando…" : "Recarregar"}
+            {loading ? t("Consultando…") : t("Recarregar")}
           </button>
         </div>
       </header>
@@ -494,39 +508,29 @@ export function RunnersScreen({
       {isDemo && (
         <p className="runners__note">
           <AlertTriangle size={15} aria-hidden="true" />
-          <span>
-            Modo demonstração: versões, tamanhos e jogos são inventados. Nenhuma
-            ação toca no disco do Lutris.
-          </span>
+          <span>{t("Modo demonstração: versões, tamanhos e jogos são inventados. Nenhuma ação toca no disco do Lutris.")}</span>
         </p>
       )}
 
       {lutrisRunning && (
-        <p className="runners__warning">
-          O Lutris está aberto. Fechar o Lutris libera instalar e remover: ele
-          lista as pastas temporárias como se fossem versões.
-        </p>
+        <p className="runners__warning">{t("O Lutris está aberto. Fechar o Lutris libera instalar e remover: ele lista as pastas temporárias como se fossem versões.")}</p>
       )}
 
       {gameRunning && (
-        <p className="runners__warning">
-          Há um jogo rodando. Instalar e remover ficam bloqueados até o jogo
-          encerrar.
-        </p>
+        <p className="runners__warning">{t("Há um jogo rodando. Instalar e remover ficam bloqueados até o jogo encerrar.")}</p>
       )}
 
       {list?.apiError && (
         <p className="runners__warning">
-          Não foi possível consultar o lutris.net: {list.apiError}. A lista
-          local continua abaixo.{" "}
+          {t("Não foi possível consultar o lutris.net: {error}. A lista local continua abaixo.", {
+            error: list.apiError,
+          })}{" "}
           <button
             type="button"
             className="link"
             data-focusable
             onClick={() => void load()}
-          >
-            Tentar de novo
-          </button>
+          >{t("Tentar de novo")}</button>
         </p>
       )}
 
@@ -534,11 +538,11 @@ export function RunnersScreen({
         <section
           className="runners__progress"
           aria-live="polite"
-          aria-label="Progresso da instalação"
+          aria-label={t("Progresso da instalação")}
         >
           <div className="runners__progress-head">
             <strong>{progress.folder}</strong>
-            <span>{PHASE_LABEL[progress.phase] ?? progress.phase}</span>
+            <span>{phaseLabel(progress.phase)}</span>
           </div>
           <div
             className="runners__bar"
@@ -553,7 +557,7 @@ export function RunnersScreen({
             <span>{progress.message}</span>
             <span>
               {progress.total > 0
-                ? `${formatSize(progress.downloaded)} de ${formatSize(
+                ? `${formatSize(progress.downloaded)} ${t("de")} ${formatSize(
                     progress.total,
                   )}`
                 : formatSize(progress.downloaded)}{" "}
@@ -569,13 +573,10 @@ export function RunnersScreen({
               disabled={progress.phase === "verifying" || cancelBusy}
               onClick={() => void cancelInstall()}
             >
-              {cancelBusy ? "Cancelando…" : "Cancelar"}
+              {cancelBusy ? t("Cancelando…") : t("Cancelar")}
             </button>
             {progress.phase === "verifying" && (
-              <span className="runners__progress-hint">
-                A verificação final é rápida; o cancelamento fica desabilitado
-                agora.
-              </span>
+              <span className="runners__progress-hint">{t("A verificação final é rápida; o cancelamento fica desabilitado agora.")}</span>
             )}
           </div>
         </section>
@@ -583,9 +584,7 @@ export function RunnersScreen({
 
       {loading && !list && !loadError && (
         <p className="runners__status">
-          <Loader2 size={16} className="runners__spin" aria-hidden="true" />
-          Consultando o lutris.net e as versões instaladas…
-        </p>
+          <Loader2 size={16} className="runners__spin" aria-hidden="true" />{t("Consultando o lutris.net e as versões instaladas…")}</p>
       )}
 
       {loadError && !list && (
@@ -593,16 +592,14 @@ export function RunnersScreen({
           <div className="state__icon state__icon--danger">
             <AlertTriangle size={28} aria-hidden="true" />
           </div>
-          <h2>Não foi possível listar os runners</h2>
+          <h2>{t("Não foi possível listar os runners")}</h2>
           <p>{loadError}</p>
           <button
             type="button"
             className="btn btn--primary"
             data-focusable
             onClick={() => void load()}
-          >
-            Tentar de novo
-          </button>
+          >{t("Tentar de novo")}</button>
         </div>
       )}
 
@@ -610,11 +607,8 @@ export function RunnersScreen({
         <>
           <section className="runners__section" aria-label="Wine e Proton">
             <div className="runners__section-head">
-              <h2>Wine / Proton</h2>
-              <p>
-                A recomendada segue a regra do Lutris. Instalar exige o Lutris
-                fechado; a pasta publicada usa o mesmo nome que o Lutris grava.
-              </p>
+              <h2>{t("Wine / Proton")}</h2>
+              <p>{t("A recomendada segue a regra do Lutris. Instalar exige o Lutris fechado; a pasta publicada usa o mesmo nome que o Lutris grava.")}</p>
             </div>
 
             {unspecified.length > 0 && (
@@ -623,20 +617,16 @@ export function RunnersScreen({
                 <span>
                   <strong>
                     {unspecified.length === 1
-                      ? "1 jogo usa o padrão do Lutris"
-                      : `${unspecified.length} jogos usam o padrão do Lutris`}
+                      ? t("1 jogo usa o padrão do Lutris")
+                      : t("{count} jogos usam o padrão do Lutris", { count: unspecified.length })}
                   </strong>{" "}
-                  — {unspecified.map((game) => game.name).join(", ")}. Esses
-                  jogos não são atribuídos a nenhum cartão.
+                  — {t("{names}. Esses jogos não são atribuídos a nenhum cartão.", { names: unspecified.map((game) => game.name).join(", ") })}
                 </span>
               </p>
             )}
 
             {versions.length === 0 ? (
-              <p className="runners__empty">
-                Nenhuma versão de Wine foi encontrada — nem na API, nem em
-                runners/wine.
-              </p>
+              <p className="runners__empty">{t("Nenhuma versão de Wine foi encontrada — nem na API, nem em runners/wine.")}</p>
             ) : (
               <div className="runners__cards">
                 {versions.map((version) => {
@@ -659,25 +649,19 @@ export function RunnersScreen({
                           <h3>{version.version}</h3>
                           <span className="mono">{version.architecture}</span>
                           {version.recommended && (
-                            <span className="runners-badge runners-badge--recommended">
-                              recomendada
-                            </span>
+                            <span className="runners-badge runners-badge--recommended">{t("recomendada")}</span>
                           )}
                           {complete && (
-                            <span className="runners-badge runners-badge--installed">
-                              instalada
-                            </span>
+                            <span className="runners-badge runners-badge--installed">{t("instalada")}</span>
                           )}
                           {incomplete && (
-                            <span className="runners-badge runners-badge--incomplete">
-                              incompleta
-                            </span>
+                            <span className="runners-badge runners-badge--incomplete">{t("incompleta")}</span>
                           )}
                         </div>
                         <p className="runners-card__meta">
                           {present
-                            ? `${formatSize(version.sizeBytes)} em disco`
-                            : "Não instalada"}
+                            ? t("{size} em disco", { size: formatSize(version.sizeBytes) })
+                            : t("Não instalada")}
                           {usedBy.length > 0
                             ? ` · ${gamesUsingLabel(usedBy.length)}`
                             : ""}
@@ -691,10 +675,11 @@ export function RunnersScreen({
                           <p className="runners-card__warning">
                             <AlertTriangle size={14} aria-hidden="true" />
                             <span>
-                              Espaço insuficiente: precisa de{" "}
-                              {formatSize(warning.requiredBytes)}, livre{" "}
-                              {formatSize(warning.freeBytes)} (faltam{" "}
-                              {formatSize(missingBytes(warning))}).
+                              {t("Espaço insuficiente: precisa de {required}, livre {free} (faltam {missing}).", {
+                                required: formatSize(warning.requiredBytes),
+                                free: formatSize(warning.freeBytes),
+                                missing: formatSize(missingBytes(warning)),
+                              })}
                             </span>
                             <button
                               type="button"
@@ -702,9 +687,7 @@ export function RunnersScreen({
                               data-focusable
                               disabled={busy}
                               onClick={() => void startInstall(version)}
-                            >
-                              Verificar de novo
-                            </button>
+                            >{t("Verificar de novo")}</button>
                           </p>
                         )}
                       </div>
@@ -719,7 +702,7 @@ export function RunnersScreen({
                             onClick={() => startRemove(version)}
                           >
                             <Trash2 size={15} aria-hidden="true" />
-                            {incomplete ? "Limpar" : "Remover"}
+                            {incomplete ? t("Limpar") : t("Remover")}
                           </button>
                         ) : (
                           <button
@@ -745,10 +728,10 @@ export function RunnersScreen({
                               <Download size={15} aria-hidden="true" />
                             )}
                             {busy
-                              ? "Checando…"
+                              ? t("Checando…")
                               : version.url
-                                ? "Instalar"
-                                : "Sem link"}
+                                ? t("Instalar")
+                                : t("Sem link")}
                           </button>
                         )}
                       </div>
@@ -759,18 +742,13 @@ export function RunnersScreen({
             )}
           </section>
 
-          <section className="runners__section" aria-label="Outros runners">
+          <section className="runners__section" aria-label={t("Outros runners")}>
             <div className="runners__section-head">
-              <h2>Outros runners</h2>
-              <p>
-                PCSX2, PPSSPP, RPCS3 e ShadPS4 são gerenciados pelo próprio
-                Lutris. Aqui o Deck só mostra o que existe e abre a porta.
-              </p>
+              <h2>{t("Outros runners")}</h2>
+              <p>{t("PCSX2, PPSSPP, RPCS3 e ShadPS4 são gerenciados pelo próprio Lutris. Aqui o Deck só mostra o que existe e abre a porta.")}</p>
             </div>
             {others.length === 0 ? (
-              <p className="runners__empty">
-                Nenhum runner extra encontrado em runners/.
-              </p>
+              <p className="runners__empty">{t("Nenhum runner extra encontrado em runners/.")}</p>
             ) : (
               <div className="runners__others">
                 {others.map((runner) => (
@@ -778,7 +756,7 @@ export function RunnersScreen({
                     <div className="runners__other-text">
                       <strong>{runner.label}</strong>
                       <small>
-                        {runner.installed ? "Instalado" : "Não instalado"}
+                        {runner.installed ? t("Instalado") : t("Não instalado")}
                       </small>
                     </div>
                     <button
@@ -787,9 +765,7 @@ export function RunnersScreen({
                       data-focusable
                       onClick={() => void openLutris()}
                     >
-                      <ExternalLink size={15} aria-hidden="true" />
-                      Abrir no Lutris
-                    </button>
+                      <ExternalLink size={15} aria-hidden="true" />{t("Abrir no Lutris")}</button>
                   </div>
                 ))}
               </div>
@@ -802,14 +778,14 @@ export function RunnersScreen({
         <ConfirmModal
           title={
             installTarget.preflight.ok
-              ? `Instalar ${installTarget.version.version}?`
-              : "Espaço insuficiente"
+              ? t("Instalar {version}?", { version: installTarget.version.version })
+              : t("Espaço insuficiente")
           }
           message={installMessage(installTarget)}
           confirmLabel={
-            installTarget.preflight.ok ? "Baixar e instalar" : "Fechar"
+            installTarget.preflight.ok ? t("Baixar e instalar") : t("Fechar")
           }
-          cancelLabel={installTarget.preflight.ok ? "Cancelar" : "Voltar"}
+          cancelLabel={installTarget.preflight.ok ? t("Cancelar") : t("Voltar")}
           tone={installTarget.preflight.ok ? "normal" : "danger"}
           busy={installing}
           onConfirm={() => void confirmInstall()}
@@ -821,16 +797,16 @@ export function RunnersScreen({
         <ConfirmModal
           title={
             removeTarget.health === "incomplete"
-              ? "Limpar pasta incompleta?"
-              : `Remover ${removeTarget.version}?`
+              ? t("Limpar pasta incompleta?")
+              : t("Remover {version}?", { version: removeTarget.version })
           }
           message={removeMessage(removeTarget)}
           confirmLabel={
             removeTarget.health === "incomplete"
-              ? "Mover para a lixeira"
-              : "Remover"
+              ? t("Mover para a lixeira")
+              : t("Remover")
           }
-          cancelLabel="Cancelar"
+          cancelLabel={t("Cancelar")}
           tone="danger"
           busy={removing}
           onConfirm={() => void confirmRemove()}

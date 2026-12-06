@@ -64,6 +64,9 @@ jobs:
       - name: Test Tauri shell
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
+      - name: Check i18n dictionary coverage
+        run: pnpm check:i18n
+
       - name: Build frontend and Tauri binary
         run: pnpm tauri build --no-bundle
 
@@ -121,6 +124,9 @@ jobs:
 
       - name: Test Tauri shell
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Check i18n dictionary coverage
+        run: pnpm check:i18n
 
       - name: Build frontend and Tauri binary
         run: pnpm tauri build --no-bundle

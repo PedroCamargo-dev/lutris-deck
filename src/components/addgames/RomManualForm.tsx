@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { FileSearch, Gamepad2, ListTree, Loader2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { errorText } from "../../lib/errors";
+import { t } from "../../lib/i18n";
 import type { Choice, Game, RomPlatform, ToastMessage } from "../../lib/types";
 import { ChoiceModal } from "../settings/ChoiceModal";
 import { TextPrompt } from "../settings/TextPrompt";
@@ -44,8 +45,8 @@ export function RomManualForm({
       .then(setPlatforms)
       .catch((cause) => {
         const detail = errorText(cause);
-        onLog("danger", "Plataformas indisponíveis", detail);
-        onToast({ tone: "danger", title: "Plataformas indisponíveis", detail });
+        onLog("danger", t("Plataformas indisponíveis"), detail);
+        onToast({ tone: "danger", title: t("Plataformas indisponíveis"), detail });
       });
   }, [onLog, onToast]);
 
@@ -74,7 +75,7 @@ export function RomManualForm({
       // usuário escolheu manualmente, a escolha dele prevalece.
       if (!platformEdited) setPlatform(inspection.platform ?? "");
     } catch (cause) {
-      onLog("danger", "Não foi possível ler a ROM", errorText(cause));
+      onLog("danger", t("Não foi possível ler a ROM"), errorText(cause));
     }
   };
 
@@ -82,7 +83,7 @@ export function RomManualForm({
     if (!file || !name.trim() || !platform) {
       onToast({
         tone: "info",
-        title: "Escolha o arquivo, o nome e a plataforma",
+        title: t("Escolha o arquivo, o nome e a plataforma"),
       });
       return;
     }
@@ -95,13 +96,13 @@ export function RomManualForm({
       });
       onLog(
         "success",
-        "ROM adicionada",
+        t("ROM adicionada"),
         `${game.name} · ${game.platform ?? currentPlatform?.label ?? platform}`,
       );
       onToast({
         tone: "success",
-        title: `${game.name} adicionada`,
-        detail: "A biblioteca foi atualizada.",
+        title: t("{name} adicionada", { name: game.name }),
+        detail: t("A biblioteca foi atualizada."),
       });
       onCreated(game);
       setFile("");
@@ -111,10 +112,10 @@ export function RomManualForm({
       setPlatformEdited(false);
     } catch (cause) {
       const detail = errorText(cause);
-      onLog("danger", "Adicionar ROM falhou", detail);
+      onLog("danger", t("Adicionar ROM falhou"), detail);
       onToast({
         tone: "danger",
-        title: "Não foi possível adicionar a ROM",
+        title: t("Não foi possível adicionar a ROM"),
         detail,
       });
     } finally {
@@ -129,10 +130,7 @@ export function RomManualForm({
 
   return (
     <div className="addgames__form">
-      <p className="addgames__hint">
-        Cadastre a ROM manualmente quando o hash não for reconhecido. O Lutris usa
-        o instalador padrão da plataforma.
-      </p>
+      <p className="addgames__hint">{t("Cadastre a ROM manualmente quando o hash não for reconhecido. O Lutris usa o instalador padrão da plataforma.")}</p>
       <button
         type="button"
         className="btn btn--ghost"
@@ -141,7 +139,7 @@ export function RomManualForm({
         onClick={() => void pickFile()}
       >
         <FileSearch size={16} aria-hidden="true" />
-        {file || "Selecionar arquivo da ROM"}
+        {file || t("Selecionar arquivo da ROM")}
       </button>
       <button
         type="button"
@@ -150,7 +148,7 @@ export function RomManualForm({
         onClick={() => setNamePrompt(true)}
       >
         <Gamepad2 size={16} aria-hidden="true" />
-        {name || "Nome do jogo"}
+        {name || t("Nome do jogo")}
       </button>
       <button
         type="button"
@@ -159,7 +157,7 @@ export function RomManualForm({
         onClick={() => setPlatformPicker(true)}
       >
         <ListTree size={16} aria-hidden="true" />
-        {currentPlatform ? `${currentPlatform.label} · ${currentPlatform.runner}` : "Escolher plataforma"}
+        {currentPlatform ? `${currentPlatform.label} · ${currentPlatform.runner}` : t("Escolher plataforma")}
       </button>
       <button
         type="button"
@@ -169,7 +167,7 @@ export function RomManualForm({
         onClick={() => void submit()}
       >
         {busy ? <Loader2 size={16} aria-hidden="true" /> : null}
-        {busy ? "Adicionando…" : "Adicionar à biblioteca"}
+        {busy ? t("Adicionando…") : t("Adicionar à biblioteca")}
       </button>
       {onCancel && (
         <button
@@ -178,14 +176,12 @@ export function RomManualForm({
           data-focusable
           data-modal-close
           onClick={onCancel}
-        >
-          Cancelar
-        </button>
+        >{t("Cancelar")}</button>
       )}
 
       {namePrompt && (
         <TextPrompt
-          title="Nome do jogo"
+          title={t("Nome do jogo")}
           value={name}
           onApply={(value) => {
             setName(value);
@@ -197,7 +193,7 @@ export function RomManualForm({
       )}
       {platformPicker && (
         <ChoiceModal
-          title="Plataforma"
+          title={t("Plataforma")}
           choices={choices}
           current={platform}
           onPick={(value) => {

@@ -1,6 +1,7 @@
 import { Star } from "lucide-react";
 import type { CSSProperties } from "react";
 import { runnerLabel } from "../lib/format";
+import { t } from "../lib/i18n";
 import type { Game } from "../lib/types";
 import { gradientFor, initials } from "../lib/visual";
 import { Cover } from "./Cover";
@@ -30,7 +31,7 @@ export function GameCard({
       data-game-id={game.id}
       data-grid-card={variant === "grid" ? "true" : undefined}
       style={style}
-      aria-label={`${game.name}. ${runnerLabel(game)}${game.installed ? "" : ". Não instalado"}`}
+      aria-label={`${game.name}. ${runnerLabel(game)}${game.installed ? "" : `. ${t("Não instalado")}`}`}
       onClick={() => onActivate(game)}
       onFocus={() => onFocus(game)}
       onMouseEnter={() => onFocus(game)}
@@ -48,9 +49,9 @@ export function GameCard({
           version={game.coverVersion || game.bannerVersion}
           className="game-card__img"
         />
-        {!game.installed && <span className="game-card__badge">Não instalado</span>}
+        {!game.installed && <span className="game-card__badge">{t("Não instalado")}</span>}
         {game.favorite && (
-          <span className="game-card__fav" aria-label="Favorito">
+          <span className="game-card__fav" aria-label={t("Favorito")}>
             <Star size={13} fill="currentColor" strokeWidth={0} aria-hidden="true" />
           </span>
         )}

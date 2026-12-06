@@ -9,9 +9,11 @@ import type {
   JournalEntry,
   ToastMessage,
 } from "../../lib/types";
+import { getLanguage, t } from "../../lib/i18n";
+import type { MessageKey } from "../../lib/i18n";
 import { ConfirmModal } from "../ConfirmModal";
 
-const KIND_LABEL: Record<string, string> = {
+const KIND_LABEL: Record<string, MessageKey> = {
   apply: "Gravação",
   raw: "YAML bruto",
   undo: "Desfazer",
@@ -97,8 +99,8 @@ export function HistoryPanel({
   );
 
   const blockedReason = blocked
-    ? "Feche o Lutris para desfazer."
-    : undoDisabledReason ?? (!canUndo ? "Nada para desfazer." : undefined);
+    ? t("Feche o Lutris para desfazer.")
+    : undoDisabledReason ?? (!canUndo ? t("Nada para desfazer.") : undefined);
 
   const undo = async () => {
     setUndoing(true);
@@ -109,8 +111,8 @@ export function HistoryPanel({
       await load(true);
       onToast({
         tone: "success",
-        title: "Gravação desfeita",
-        detail: "O estado anterior foi restaurado e o atual está no backup.",
+        title: t("Gravação desfeita"),
+        detail: t("O estado anterior foi restaurado e o atual está no backup."),
       });
     } catch (cause) {
       const code = (cause as { code?: string })?.code;
@@ -118,19 +120,19 @@ export function HistoryPanel({
       if (code === "config_stale") {
         onToast({
           tone: "danger",
-          title: "O arquivo mudou depois",
-          detail: "Desfaça manualmente pelo YAML bruto.",
+          title: t("O arquivo mudou depois"),
+          detail: t("Desfaça manualmente pelo YAML bruto."),
         });
       } else if (code === "lutris_running_config") {
         onToast({
           tone: "danger",
-          title: "Feche o Lutris",
-          detail: "O Lutris está aberto; feche-o para desfazer.",
+          title: t("Feche o Lutris"),
+          detail: t("O Lutris está aberto; feche-o para desfazer."),
         });
       } else {
         onToast({
           tone: "danger",
-          title: "Não foi possível desfazer",
+          title: t("Não foi possível desfazer"),
           detail: errorText(cause),
         });
       }
@@ -147,7 +149,7 @@ export function HistoryPanel({
         className="modal-overlay modal-overlay--drawer"
         role="dialog"
         aria-modal="true"
-        aria-label="Histórico de alterações"
+        aria-label={t("Histórico de alterações")}
       >
         <div
           className="modal-overlay__scrim"
@@ -156,14 +158,12 @@ export function HistoryPanel({
         />
         <div className="modal-panel history-panel" ref={panelRef}>
           <header className="modal-head">
-            <h2 className="modal-title">Histórico</h2>
-            <p className="modal-hint">
-              Gravações deste arquivo, da mais recente para a mais antiga.
-            </p>
+            <h2 className="modal-title">{t("Histórico")}</h2>
+            <p className="modal-hint">{t("Gravações deste arquivo, da mais recente para a mais antiga.")}</p>
           </header>
 
           {state === "loading" && (
-            <p className="modal-hint">Carregando histórico…</p>
+            <p className="modal-hint">{t("Carregando histórico…")}</p>
           )}
 
           {state === "error" && (
@@ -174,16 +174,12 @@ export function HistoryPanel({
                 className="btn"
                 data-focusable
                 onClick={() => void load()}
-              >
-                Tentar de novo
-              </button>
+              >{t("Tentar de novo")}</button>
             </div>
           )}
 
           {state === "ready" && ordered.length === 0 && (
-            <p className="modal-hint">
-              Nenhuma gravação registrada para este arquivo.
-            </p>
+            <p className="modal-hint">{t("Nenhuma gravação registrada para este arquivo.")}</p>
           )}
 
           {state === "ready" && ordered.length > 0 && (
@@ -197,22 +193,22 @@ export function HistoryPanel({
                 >
                   <div className="history-entry__head">
                     <span className={`history-entry__kind history-entry__kind--${entry.kind}`}>
-                      {KIND_LABEL[entry.kind] ?? entry.kind}
+                      {t(KIND_LABEL[entry.kind])}
                     </span>
                     <time
                       className="history-entry__date"
                       dateTime={new Date(entry.at * 1000).toISOString()}
                     >
-                      {new Date(entry.at * 1000).toLocaleString("pt-BR")}
+                      {new Date(entry.at * 1000).toLocaleString(getLanguage())}
                     </time>
                   </div>
 
                   {entry.kind === "undo" ? (
                     <p className="history-entry__summary">
-                      desfaz a entrada <code>{entry.undoes ?? "—"}</code>
+                      {t("desfaz a entrada")} <code>{entry.undoes ?? "—"}</code>
                     </p>
                   ) : entry.changes.length === 0 ? (
-                    <p className="history-entry__summary">arquivo inteiro</p>
+                    <p className="history-entry__summary">{t("arquivo inteiro")}</p>
                   ) : (
                     <ul className="history-changes">
                       {entry.changes.map((change, index) => (
@@ -240,14 +236,14 @@ export function HistoryPanel({
                   {((entry.created && entry.kind !== "undo") || entry.backup) && (
                     <div className="history-entry__meta">
                       {entry.created && entry.kind !== "undo" && (
-                        <span className="history-entry__tag">arquivo criado</span>
+                        <span className="history-entry__tag">{t("arquivo criado")}</span>
                       )}
                       {entry.backup && (
                         <code
                           className="history-entry__backup"
                           title={entry.backup}
                         >
-                          backup: {entry.backup}
+                          {t("backup: {path}", { path: entry.backup })}
                         </code>
                       )}
                     </div>
@@ -268,9 +264,7 @@ export function HistoryPanel({
               data-modal-close
               disabled={undoing}
               onClick={onClose}
-            >
-              Fechar
-            </button>
+            >{t("Fechar")}</button>
             <button
               type="button"
               className="btn btn--primary"
@@ -279,19 +273,17 @@ export function HistoryPanel({
                 state !== "ready" || Boolean(blockedReason) || undoing
               }
               onClick={() => setConfirmOpen(true)}
-            >
-              Desfazer última
-            </button>
+            >{t("Desfazer última")}</button>
           </div>
         </div>
       </div>
 
       {confirmOpen && (
         <ConfirmModal
-          title="Desfazer a última gravação?"
-          message="O estado atual será salvo em backup."
-          confirmLabel="Desfazer"
-          cancelLabel="Cancelar"
+          title={t("Desfazer a última gravação?")}
+          message={t("O estado atual será salvo em backup.")}
+          confirmLabel={t("Desfazer")}
+          cancelLabel={t("Cancelar")}
           tone="danger"
           busy={undoing}
           onConfirm={() => void undo()}

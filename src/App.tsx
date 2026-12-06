@@ -4,7 +4,7 @@ import { errorText } from "./lib/errors";
 import { formatDuration } from "./lib/format";
 import { activateActive, focusFirst, moveFocus, scrollPage } from "./lib/focus";
 import { useGameEvents, useGamepad, useKeyboard } from "./lib/gamepad";
-import { setLanguage } from "./lib/i18n";
+import { setLanguage, t } from "./lib/i18n";
 import { configure as configureSounds, play as playSound } from "./lib/sounds";
 import type {
   DeckSettings,
@@ -186,8 +186,8 @@ export default function App() {
       if (stateRef.current.route === "settings" && settingsRef.current?.isDirty()) {
         pushToast({
           tone: "info",
-          title: "Salve ou descarte as alterações",
-          detail: "Pressione B para sair e descartar o rascunho.",
+          title: t("Salve ou descarte as alterações"),
+          detail: t("Pressione B para sair e descartar o rascunho."),
         });
         return;
       }
@@ -255,7 +255,7 @@ export default function App() {
     api.openInLutris().catch((error) => {
       pushToast({
         tone: "danger",
-        title: "Não foi possível abrir o Lutris",
+        title: t("Não foi possível abrir o Lutris"),
         detail: errorText(error),
       });
     });
@@ -266,7 +266,7 @@ export default function App() {
       api.openPath(path).catch((error) => {
         pushToast({
           tone: "danger",
-          title: "Não foi possível abrir o caminho",
+          title: t("Não foi possível abrir o caminho"),
           detail: errorText(error),
         });
       });
@@ -324,13 +324,13 @@ export default function App() {
         setGames(list);
         pushToast({
           tone: "success",
-          title: "Capa atualizada",
-          detail: "A capa anterior foi salva em backup.",
+          title: t("Capa atualizada"),
+          detail: t("A capa anterior foi salva em backup."),
         });
       } catch (error) {
         pushToast({
           tone: "danger",
-          title: "Não foi possível trocar a capa",
+          title: t("Não foi possível trocar a capa"),
           detail: errorText(error),
         });
       }
@@ -349,13 +349,13 @@ export default function App() {
         setGames(list);
         pushToast({
           tone: "success",
-          title: "Capa do IGDB aplicada",
-          detail: "A capa anterior foi salva em backup.",
+          title: t("Capa do IGDB aplicada"),
+          detail: t("A capa anterior foi salva em backup."),
         });
       } catch (error) {
         pushToast({
           tone: "danger",
-          title: "Não foi possível buscar a capa no IGDB",
+          title: t("Não foi possível buscar a capa no IGDB"),
           detail: errorText(error),
         });
       }
@@ -382,7 +382,7 @@ export default function App() {
     } catch (error) {
       pushToast({
         tone: "danger",
-        title: "Não foi possível atualizar a biblioteca",
+        title: t("Não foi possível atualizar a biblioteca"),
         detail: errorText(error),
       });
     }
@@ -424,8 +424,8 @@ export default function App() {
   const runUninstall = useCallback(() => {
     pushToast({
       tone: "info",
-      title: "Desinstalação pelo Lutris",
-      detail: "O Deck não apaga arquivos de jogo. Abra o Lutris para desinstalar.",
+      title: t("Desinstalação pelo Lutris"),
+      detail: t("O Deck não apaga arquivos de jogo. Abra o Lutris para desinstalar."),
     });
     handleOpenLutris();
   }, [handleOpenLutris, pushToast]);
@@ -449,8 +449,8 @@ export default function App() {
         setPanelGame(game);
         pushToast({
           tone: "info",
-          title: `${game.name} não está instalado`,
-          detail: "Abra o Lutris para instalar. O Deck não simula instalação.",
+          title: t("{name} não está instalado", { name: game.name }),
+          detail: t("Abra o Lutris para instalar. O Deck não simula instalação."),
         });
         return;
       }
@@ -466,10 +466,9 @@ export default function App() {
       if (liveEnvironment?.lutrisRunning) {
         pushToast({
           tone: "info",
-          title: "O Lutris está aberto",
-          detail:
-            "Feche o Lutris para o Deck lançar e voltar sozinho. Ou abra o jogo por lá.",
-          action: { label: "Abrir no Lutris", onClick: handleOpenLutris },
+          title: t("O Lutris está aberto"),
+          detail: t("Feche o Lutris para o Deck lançar e voltar sozinho. Ou abra o jogo por lá."),
+          action: { label: t("Abrir no Lutris"), onClick: handleOpenLutris },
         });
         return;
       }
@@ -483,8 +482,8 @@ export default function App() {
             setLaunching(null);
             pushToast({
               tone: "success",
-              title: `${game.name} encerrado`,
-              detail: "Sessão de demonstração · 1 min 42 s",
+              title: t("{name} encerrado", { name: game.name }),
+              detail: t("Sessão de demonstração · 1 min 42 s"),
             });
           }, 2_400);
         }
@@ -494,17 +493,16 @@ export default function App() {
         if (code === "lutris_running") {
           pushToast({
             tone: "info",
-            title: "O Lutris está aberto",
-            detail:
-              "Feche o Lutris para o Deck lançar e voltar sozinho. Ou abra o jogo por lá.",
-            action: { label: "Abrir no Lutris", onClick: handleOpenLutris },
+            title: t("O Lutris está aberto"),
+            detail: t("Feche o Lutris para o Deck lançar e voltar sozinho. Ou abra o jogo por lá."),
+            action: { label: t("Abrir no Lutris"), onClick: handleOpenLutris },
           });
         } else {
           pushToast({
             tone: "danger",
-            title: "Não foi possível abrir o jogo",
+            title: t("Não foi possível abrir o jogo"),
             detail: errorText(error),
-            action: { label: "Abrir Lutris", onClick: handleOpenLutris },
+            action: { label: t("Abrir Lutris"), onClick: handleOpenLutris },
           });
         }
       }
@@ -558,13 +556,13 @@ export default function App() {
       setGames(gameList);
       pushToast({
         tone: "success",
-        title: "Dados recarregados",
+        title: t("Dados recarregados"),
         detail: `${gameList.length} jogos no banco do Lutris.`,
       });
     } catch (error) {
       pushToast({
         tone: "danger",
-        title: "Falha ao recarregar",
+        title: t("Falha ao recarregar"),
         detail: errorText(error),
       });
     }
@@ -577,14 +575,14 @@ export default function App() {
       if (!value) {
         pushToast({
           tone: "info",
-          title: "Versão não encontrada",
-          detail: "O binário do Lutris não respondeu a --version.",
+          title: t("Versão não encontrada"),
+          detail: t("O binário do Lutris não respondeu a --version."),
         });
       }
     } catch (error) {
       pushToast({
         tone: "danger",
-        title: "Falha ao verificar a versão",
+        title: t("Falha ao verificar a versão"),
         detail: errorText(error),
       });
     }
@@ -614,18 +612,18 @@ export default function App() {
       });
       const tone = event.stopped ? "success" : event.crashed ? "danger" : "success";
       const title = event.stopped
-        ? `${event.name} encerrado`
+        ? t("{name} encerrado", { name: event.name })
         : event.crashed
-          ? `${event.name} terminou com erro`
-          : `${event.name} encerrado`;
+          ? t("{name} terminou com erro", { name: event.name })
+          : t("{name} encerrado", { name: event.name });
       pushToast({
         tone,
         title,
         detail: `${formatDuration(event.durationMs)}${
-          event.exitCode == null ? "" : ` · código ${event.exitCode}`
+          event.exitCode == null ? "" : t("· código {code}", { code: event.exitCode })
         }`,
         action: event.logPath
-          ? { label: "Abrir log", onClick: () => handleOpenPath(event.logPath) }
+          ? { label: t("Abrir log"), onClick: () => handleOpenPath(event.logPath) }
           : undefined,
       });
       if (stateRef.current.gamePage?.id === event.gameId) {
@@ -976,7 +974,7 @@ export default function App() {
     api.stop().catch((error) => {
       pushToast({
         tone: "danger",
-        title: "Não foi possível encerrar o jogo",
+        title: t("Não foi possível encerrar o jogo"),
         detail: errorText(error),
       });
     });
@@ -1135,8 +1133,8 @@ export default function App() {
   if (boot === "error") {
     return (
       <ErrorScreen
-        title="Não foi possível ler o Lutris"
-        message="O Deck precisa do banco do Lutris para montar a biblioteca."
+        title={t("Não foi possível ler o Lutris")}
+        message={t("O Deck precisa do banco do Lutris para montar a biblioteca.")}
         details={bootError}
         onRetry={load}
         onOpenLutris={handleOpenLutris}
@@ -1158,7 +1156,7 @@ export default function App() {
         href="#main"
         tabIndex={searchOpen || panelGame ? -1 : undefined}
       >
-        Pular para o conteúdo
+        {t("Pular para o conteúdo")}
       </a>
       <Backdrop path={backgroundPath} version={backgroundVersion} />
       <TopBar
@@ -1196,7 +1194,7 @@ export default function App() {
             />
           ) : (
             <div className="screen">
-              <Splash message="Sem dados da biblioteca" />
+              <Splash message={t("Sem dados da biblioteca")} />
             </div>
           ))}
 
@@ -1291,7 +1289,7 @@ export default function App() {
             api.hideDeck().catch((error) => {
               pushToast({
                 tone: "danger",
-                title: "Não foi possível voltar ao jogo",
+                title: t("Não foi possível voltar ao jogo"),
                 detail: errorText(error),
               });
             });
@@ -1337,9 +1335,9 @@ export default function App() {
 
       {pendingUninstall && (
         <ConfirmModal
-          title="Desinstalar pelo Lutris?"
-          message="O Deck não apaga arquivos. O Lutris será aberto para você decidir."
-          confirmLabel="Abrir Lutris"
+          title={t("Desinstalar pelo Lutris?")}
+          message={t("O Deck não apaga arquivos. O Lutris será aberto para você decidir.")}
+          confirmLabel={t("Abrir Lutris")}
           tone="danger"
           onConfirm={confirmUninstall}
           onCancel={cancelUninstall}

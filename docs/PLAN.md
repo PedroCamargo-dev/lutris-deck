@@ -299,11 +299,11 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Shell, Home, Biblioteca, Jogo, busca, painéis, DeckPane e estados
       traduzidos.
 
-### 7.4 — i18n restante (planejado)
+### 7.4 — i18n restante (concluído em 2026-12-06; 0.9.0)
 
-- [ ] Editor de configuração (`ConfigPane`, diff, histórico, YAML bruto).
-- [ ] Adicionar jogos/ROMs, Runners e Sistema.
-- [ ] `scripts/check-i18n.mjs` no CI para impedir strings PT fora do dicionário.
+- [x] Editor de configuração (`ConfigPane`, diff, histórico, YAML bruto).
+- [x] Adicionar jogos/ROMs, Runners e Sistema.
+- [x] `scripts/check-i18n.mjs` no CI para impedir strings PT fora do dicionário.
 
 ## Regras do projeto
 

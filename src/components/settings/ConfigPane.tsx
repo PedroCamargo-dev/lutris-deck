@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { errorText } from "../../lib/errors";
+import { t } from "../../lib/i18n";
 import {
   buildDiff,
   changeFor,
@@ -87,15 +88,14 @@ function RawGate({
       className="modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Abrir YAML bruto"
+      aria-label={t("Abrir YAML bruto")}
     >
       <div className="modal-overlay__scrim" onClick={onCancel} aria-hidden="true" />
       <div className="modal-panel confirm-modal" ref={panelRef}>
         <header className="modal-head">
-          <h2 className="modal-title">Abrir YAML bruto?</h2>
+          <h2 className="modal-title">{t("Abrir YAML bruto?")}</h2>
           <p className="modal-message">
-            Há alterações não salvas. Salve-as antes de abrir o editor bruto ou
-            descarte o rascunho.
+            {t("Há alterações não salvas. Salve-as antes de abrir o editor bruto ou descarte o rascunho.")}
           </p>
         </header>
 
@@ -107,10 +107,10 @@ function RawGate({
             data-modal-close
             onClick={onCancel}
           >
-            Cancelar
+            {t("Cancelar")}
           </button>
           <button type="button" className="btn" data-focusable onClick={onDiscard}>
-            Descartar e abrir
+            {t("Descartar e abrir")}
           </button>
           <button
             type="button"
@@ -118,7 +118,7 @@ function RawGate({
             data-focusable
             onClick={onSave}
           >
-            Salvar e abrir
+            {t("Salvar e abrir")}
           </button>
         </div>
       </div>
@@ -305,22 +305,22 @@ export const ConfigPane = forwardRef<
       }
       onToast({
         tone: "success",
-        title: "Configuração salva",
-        detail: `${result.entry.changes.length} alteração(ões) · backup criado`,
+        title: t("Configuração salva"),
+        detail: t("{count} alteração(ões) · backup criado", { count: result.entry.changes.length }),
         action: {
-          label: "Desfazer",
+          label: t("Desfazer"),
           onClick: () => {
             void api
               .undoConfig(scope)
               .then((undo) => {
                 setView(undo.view);
                 onView?.(undo.view);
-                onToast({ tone: "info", title: "Alteração desfeita" });
+                onToast({ tone: "info", title: t("Alteração desfeita") });
               })
               .catch((cause) =>
                 onToast({
                   tone: "danger",
-                  title: "Não foi possível desfazer",
+                  title: t("Não foi possível desfazer"),
                   detail: errorText(cause),
                 }),
               );
@@ -334,13 +334,13 @@ export const ConfigPane = forwardRef<
         setBlockedByLutris(true);
         onToast({
           tone: "info",
-          title: "O Lutris está aberto",
-          detail: "Feche o Lutris para salvar a configuração.",
+          title: t("O Lutris está aberto"),
+          detail: t("Feche o Lutris para salvar a configuração."),
         });
       } else {
         onToast({
           tone: "danger",
-          title: "Não foi possível salvar",
+          title: t("Não foi possível salvar"),
           detail: errorText(cause),
         });
       }
@@ -382,17 +382,17 @@ export const ConfigPane = forwardRef<
       <h2 className="config-pane__title">{title}</h2>
       {blocked && (
         <div className="notice notice--warning" role="status">
-          O Lutris está aberto. Feche-o para editar: o Deck não grava com o Lutris rodando.
+          {t("O Lutris está aberto. Feche-o para editar: o Deck não grava com o Lutris rodando.")}
         </div>
       )}
       {state === "ready" && view?.degraded && (
         <div className="notice notice--warning" role="status">
-          Catálogo indisponível; edite pelo YAML bruto. {view.note}
+          {t("Catálogo indisponível; edite pelo YAML bruto.")} {view.note}
         </div>
       )}
       {state === "ready" && view && !view.exists && (
         <div className="notice" role="status">
-          Este arquivo ainda não existe. Ele será criado ao salvar.
+          {t("Este arquivo ainda não existe. Ele será criado ao salvar.")}
         </div>
       )}
       {state === "ready" && view?.note && !view.degraded && (
@@ -404,15 +404,15 @@ export const ConfigPane = forwardRef<
         <div className="state state--inline">
           <p>{error}</p>
           <button type="button" className="btn" data-focusable onClick={() => void load()}>
-            Tentar de novo
+            {t("Tentar de novo")}
           </button>
         </div>
       )}
       {state === "ready" && groups.length === 0 && !view?.degraded && (
         <p className="settings__placeholder">
           {scopedEntries.length === 0
-            ? "Nenhuma opção neste arquivo."
-            : "Todas as opções deste arquivo estão ocultas em avançadas."}
+            ? t("Nenhuma opção neste arquivo.")
+            : t("Todas as opções deste arquivo estão ocultas em avançadas.")}
         </p>
       )}
       {state === "ready" &&
@@ -451,7 +451,7 @@ export const ConfigPane = forwardRef<
         group.entries.some((entry) => entry.advanced && sections.includes(entry.section)),
       ) && (
         <button type="button" className="btn btn--ghost config-pane__advanced" data-focusable onClick={() => setShowAdvanced((value) => !value)}>
-          {showAdvanced ? "Ocultar avançadas" : "Mostrar avançadas"}
+          {showAdvanced ? t("Ocultar avançadas") : t("Mostrar avançadas")}
         </button>
       )}
 
@@ -459,7 +459,7 @@ export const ConfigPane = forwardRef<
         <SaveBar
           count={draft.size}
           disabled={saving || blocked}
-          disabledReason={blocked ? "Feche o Lutris para salvar." : undefined}
+          disabledReason={blocked ? t("Feche o Lutris para salvar.") : undefined}
           onDiscard={discardDraft}
           onReview={() => setDiffOpen(true)}
         />
@@ -541,7 +541,7 @@ export const ConfigPane = forwardRef<
         <DiffModal
           rows={buildDiff(view, draft)}
           saving={saving}
-          blockedReason={blocked ? "Feche o Lutris para salvar." : undefined}
+          blockedReason={blocked ? t("Feche o Lutris para salvar.") : undefined}
           onConfirm={() => void save()}
           onClose={() => {
             setDiffOpen(false);
@@ -582,7 +582,7 @@ export const ConfigPane = forwardRef<
           scope={scope}
           blocked={blocked}
           undoDisabledReason={
-            draft.size > 0 ? "Descarte o rascunho antes de desfazer." : undefined
+            draft.size > 0 ? t("Descarte o rascunho antes de desfazer.") : undefined
           }
           onRestored={replaceView}
           onClose={() => setHistoryOpen(false)}
@@ -592,10 +592,10 @@ export const ConfigPane = forwardRef<
 
       {reloadGate && (
         <ConfirmModal
-          title="Descartar alterações e recarregar?"
-          message="Há alterações ainda não salvas. Recarregar agora descarta o rascunho."
-          confirmLabel="Descartar e recarregar"
-          cancelLabel="Cancelar"
+          title={t("Descartar alterações e recarregar?")}
+          message={t("Há alterações ainda não salvas. Recarregar agora descarta o rascunho.")}
+          confirmLabel={t("Descartar e recarregar")}
+          cancelLabel={t("Cancelar")}
           tone="danger"
           onConfirm={performReload}
           onCancel={() => setReloadGate(false)}
@@ -604,9 +604,9 @@ export const ConfigPane = forwardRef<
 
       {stale && (
         <ConfirmModal
-          title="Arquivo alterado"
-          message="O arquivo mudou fora do Deck. Recarregue antes de salvar."
-          confirmLabel="Recarregar"
+          title={t("Arquivo alterado")}
+          message={t("O arquivo mudou fora do Deck. Recarregue antes de salvar.")}
+          confirmLabel={t("Recarregar")}
           onConfirm={() => {
             discardDraft();
             setStale(false);

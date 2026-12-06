@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
+import { t } from "../../lib/i18n";
 import { errorText } from "../../lib/errors";
 import type {
   ConfigScope,
@@ -101,35 +102,35 @@ export function RawEditor({
       onClose();
       onToast({
         tone: "success",
-        title: "YAML bruto salvo",
-        detail: "Backup e entrada no histórico criados.",
+        title: t("YAML bruto salvo"),
+        detail: t("Backup e entrada no histórico criados."),
         action: {
-          label: "Desfazer",
+          label: t("Desfazer"),
           onClick: () => {
             void api
               .undoConfig(scope)
               .then((undo) => {
                 onSaved(undo.view);
-                onToast({ tone: "info", title: "YAML bruto restaurado" });
+                onToast({ tone: "info", title: t("YAML bruto restaurado") });
               })
               .catch((cause) => {
                 const code = (cause as { code?: string })?.code;
                 if (code === "config_stale") {
                   onToast({
                     tone: "danger",
-                    title: "O arquivo mudou depois",
-                    detail: "Desfaça manualmente pelo YAML bruto.",
+                    title: t("O arquivo mudou depois"),
+                    detail: t("Desfaça manualmente pelo YAML bruto."),
                   });
                 } else if (code === "lutris_running_config") {
                   onToast({
                     tone: "danger",
-                    title: "Feche o Lutris",
-                    detail: "O Lutris está aberto; feche-o para desfazer.",
+                    title: t("Feche o Lutris"),
+                    detail: t("O Lutris está aberto; feche-o para desfazer."),
                   });
                 } else {
                   onToast({
                     tone: "danger",
-                    title: "Não foi possível desfazer",
+                    title: t("Não foi possível desfazer"),
                     detail: errorText(cause),
                   });
                 }
@@ -143,7 +144,7 @@ export function RawEditor({
       else
         onToast({
           tone: "danger",
-          title: "Não foi possível salvar o YAML",
+          title: t("Não foi possível salvar o YAML"),
           detail: errorText(cause),
         });
     } finally {
@@ -160,7 +161,7 @@ export function RawEditor({
       className="modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="YAML bruto"
+      aria-label={t("YAML bruto")}
     >
       <div
         className="modal-overlay__scrim"
@@ -169,43 +170,34 @@ export function RawEditor({
       />
       <div className="modal-panel raw-editor" ref={panelRef}>
         <header className="modal-head">
-          <h2 className="modal-title">YAML bruto</h2>
+          <h2 className="modal-title">{t("YAML bruto")}</h2>
           {raw && <code className="modal-path">{raw.path}</code>}
           {raw && (
             <p className="modal-hint">
               hash {shortHash(raw.hash)} ·{" "}
-              {raw.exists ? "arquivo existente" : "arquivo será criado"}
+              {raw.exists ? t("arquivo existente") : t("arquivo será criado")}
             </p>
           )}
-          <p className="modal-hint modal-hint--warn">
-            O Lutris reescreve este arquivo; comentários não sobrevivem.
-          </p>
+          <p className="modal-hint modal-hint--warn">{t("O Lutris reescreve este arquivo; comentários não sobrevivem.")}</p>
         </header>
 
         {blocked && (
-          <div className="notice notice--warning" role="status">
-            O Lutris está aberto. Feche-o para salvar o YAML bruto.
-          </div>
+          <div className="notice notice--warning" role="status">{t("O Lutris está aberto. Feche-o para salvar o YAML bruto.")}</div>
         )}
 
         {stale && (
           <div className="notice notice--warning raw-editor__stale" role="alert">
-            <p>
-              O arquivo mudou fora do Deck. Recarregue antes de salvar — nada foi
-              sobrescrito.
-            </p>
+            <p>{t("O arquivo mudou fora do Deck. Recarregue antes de salvar — nada foi sobrescrito.")}</p>
             <button
               type="button"
               className="btn"
               data-focusable
               onClick={() => void load()}
-            >
-              Recarregar
-            </button>
+            >{t("Recarregar")}</button>
           </div>
         )}
 
-        {state === "loading" && <p className="modal-hint">Carregando arquivo…</p>}
+        {state === "loading" && <p className="modal-hint">{t("Carregando arquivo…")}</p>}
 
         {state === "error" && (
           <div className="state state--inline">
@@ -215,9 +207,7 @@ export function RawEditor({
               className="btn"
               data-focusable
               onClick={() => void load()}
-            >
-              Tentar de novo
-            </button>
+            >{t("Tentar de novo")}</button>
           </div>
         )}
 
@@ -227,22 +217,20 @@ export function RawEditor({
               className="raw-editor__text"
               spellCheck={false}
               value={text}
-              aria-label="Conteúdo do YAML"
+              aria-label={t("Conteúdo do YAML")}
               data-focusable
               onChange={(event) => setText(event.target.value)}
             />
             <div className="raw-editor__footer">
               <span className="raw-editor__lines">
-                {lineCount} {lineCount === 1 ? "linha" : "linhas"}
+                {lineCount} {lineCount === 1 ? t("{count} linha", { count: lineCount }) : t("{count} linhas", { count: lineCount })}
               </span>
               <span className="raw-editor__diff">
                 <span className="raw-editor__added">+{diff.added}</span>{" "}
                 <span className="raw-editor__removed">−{diff.removed}</span>
               </span>
             </div>
-            <p className="modal-hint">
-              Dica: com o campo em foco, Page Up/Down rola o YAML.
-            </p>
+            <p className="modal-hint">{t("Dica: com o campo em foco, Page Up/Down rola o YAML.")}</p>
           </>
         )}
 
@@ -254,9 +242,7 @@ export function RawEditor({
             data-modal-close
             disabled={saving}
             onClick={onClose}
-          >
-            Cancelar
-          </button>
+          >{t("Cancelar")}</button>
           <button
             type="button"
             className="btn btn--primary"
@@ -264,7 +250,7 @@ export function RawEditor({
             disabled={!canSave}
             onClick={() => void save()}
           >
-            {saving ? "Salvando…" : "Salvar"}
+            {saving ? t("Salvando…") : t("Salvar")}
           </button>
         </div>
       </div>

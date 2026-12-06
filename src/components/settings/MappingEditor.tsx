@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ConfigChange, Origin } from "../../lib/types";
+import { t } from "../../lib/i18n";
 import { OriginBadge } from "./OriginBadge";
 import { TextPrompt } from "./TextPrompt";
 
@@ -178,8 +179,8 @@ export function MappingEditor({
           <code className="modal-path">{section}.{option}</code>
           <p className="modal-hint">
             {mode === "env"
-              ? "Cada variável é uma chave do mapa. Só as chaves alteradas são gravadas."
-              : "O mapa inteiro substitui o valor atual ao salvar."}
+              ? t("Cada variável é uma chave do mapa. Só as chaves alteradas são gravadas.")
+              : t("O mapa inteiro substitui o valor atual ao salvar.")}
           </p>
         </header>
 
@@ -193,7 +194,7 @@ export function MappingEditor({
               <div className="mapping-row" key={row.id}>
                 {inherited ? (
                   <span className="mapping-row__key mapping-row__key--static">
-                    {row.key || "(chave vazia)"}
+                    {row.key || t("(chave vazia)")}
                   </span>
                 ) : (
                   <button
@@ -204,7 +205,7 @@ export function MappingEditor({
                       setPrompt({ kind: "key", id: row.id, value: row.key })
                     }
                   >
-                    {row.key || "(chave vazia)"}
+                    {row.key || t("(chave vazia)")}
                   </button>
                 )}
                 <span className="mapping-row__arrow" aria-hidden="true">→</span>
@@ -216,21 +217,21 @@ export function MappingEditor({
                     setPrompt({ kind: "value", id: row.id, value: row.value })
                   }
                 >
-                  {row.value || <span className="mapping-row__empty">(vazio)</span>}
+                  {row.value || <span className="mapping-row__empty">{t("(vazio)")}</span>}
                 </button>
                 {mode === "env" && origins?.[row.key] && (
                   <OriginBadge origin={origins[row.key]} />
                 )}
                 {inherited ? (
                   <span className="mapping-row__note">
-                    herdado; só pode ser sobrescrito neste arquivo
+                    {t("herdado; só pode ser sobrescrito neste arquivo")}
                   </span>
                 ) : (
                   <button
                     type="button"
                     className="btn btn--icon mapping-row__remove"
                     data-focusable
-                    aria-label={`Remover ${row.key}`}
+                    aria-label={t("Remover {key}", { key: row.key })}
                     onClick={() => removeRow(row.id)}
                   >
                     ×
@@ -240,15 +241,15 @@ export function MappingEditor({
             );
           })}
           {rows.length === 0 && (
-            <p className="modal-hint">Nenhuma chave. Adicione a primeira.</p>
+            <p className="modal-hint">{t("Nenhuma chave. Adicione a primeira.")}</p>
           )}
         </div>
 
         {invalid && (
           <p className="mapping-editor__error" role="alert">
             {duplicateKey
-              ? "Há chaves repetidas; corrija antes de aplicar."
-              : "Chaves vazias não são aceitas."}
+              ? t("Há chaves repetidas; corrija antes de aplicar.")
+              : t("Chaves vazias não são aceitas.")}
           </p>
         )}
 
@@ -258,27 +259,21 @@ export function MappingEditor({
             className="btn btn--ghost"
             data-focusable
             onClick={() => setPrompt({ kind: "add", value: "" })}
-          >
-            Adicionar
-          </button>
+          >{t("Adicionar")}</button>
           <button
             type="button"
             className="btn"
             data-focusable
             data-modal-close
             onClick={onClose}
-          >
-            Cancelar
-          </button>
+          >{t("Cancelar")}</button>
           <button
             type="button"
             className="btn btn--primary"
             data-focusable
             disabled={invalid}
             onClick={applyChanges}
-          >
-            Aplicar
-          </button>
+          >{t("Aplicar")}</button>
         </div>
       </div>
 
@@ -287,14 +282,14 @@ export function MappingEditor({
           key={prompt.kind === "add" ? "add" : `${prompt.kind}:${prompt.id}`}
           title={
             prompt.kind === "add"
-              ? "Adicionar chave"
+              ? t("Adicionar chave")
               : prompt.kind === "key"
-                ? "Editar chave"
-                : "Editar valor"
+                ? t("Editar chave")
+                : t("Editar valor")
           }
           description={
             prompt.kind === "value"
-              ? `Valor de ${rows.find((row) => row.id === prompt.id)?.key ?? "chave"}`
+              ? t("Valor de {key}", { key: rows.find((row) => row.id === prompt.id)?.key ?? t("chave") })
               : undefined
           }
           value={prompt.value}

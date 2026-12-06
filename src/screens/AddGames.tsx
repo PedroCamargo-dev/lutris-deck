@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { errorText } from "../lib/errors";
+import { getLanguage, t } from "../lib/i18n";
 import type {
   Game,
   LutrisSearchResult,
@@ -111,22 +112,22 @@ export function AddGamesScreen({
   const title = useMemo(() => {
     switch (view) {
       case "site":
-        return "Buscar no Lutris";
+        return t("Buscar no Lutris");
       case "windows":
-        return "Instalar jogo do Windows";
+        return t("Instalar jogo do Windows");
       case "script":
-        return "Instalar de um script";
+        return t("Instalar de um script");
       case "roms":
-        return "Importar ROMs";
+        return t("Importar ROMs");
       case "local":
-        return "Adicionar jogo local";
+        return t("Adicionar jogo local");
       default:
-        return "Adicionar jogos";
+        return t("Adicionar jogos");
     }
   }, [view]);
 
   return (
-    <section className="addgames" aria-label="Adicionar jogos">
+    <section className="addgames" aria-label={t("Adicionar jogos")}>
       <header className="addgames__head">
         <button
           type="button"
@@ -135,11 +136,11 @@ export function AddGamesScreen({
           onClick={() => (view === "hub" ? onBack() : setView("hub"))}
         >
           <ArrowLeft size={17} aria-hidden="true" />
-          {view === "hub" ? "Voltar" : "Menu"}
+          {view === "hub" ? t("Voltar") : t("Menu")}
         </button>
         <div>
           <h1>{title}</h1>
-          <p>Instale, importe ou cadastre um jogo no Lutris.</p>
+          <p>{t("Instale, importe ou cadastre um jogo no Lutris.")}</p>
         </div>
       </header>
 
@@ -148,32 +149,32 @@ export function AddGamesScreen({
           <div className="addgames__list">
             <AddRow
               icon={<Search size={20} />}
-              title="Procurar instaladores no site do Lutris"
-              subtitle="Busque jogos da comunidade e abra o instalador."
+              title={t("Procurar instaladores no site do Lutris")}
+              subtitle={t("Busque jogos da comunidade e abra o instalador.")}
               onClick={() => setView("site")}
             />
             <AddRow
               icon={<Download size={20} />}
-              title="Instalar jogo do Windows a partir de um executável"
-              subtitle="Crie um prefixo Wine e rode o instalador .exe."
+              title={t("Instalar jogo do Windows a partir de um executável")}
+              subtitle={t("Crie um prefixo Wine e rode o instalador .exe.")}
               onClick={() => setView("windows")}
             />
             <AddRow
               icon={<FileCode2 size={20} />}
-              title="Instalar de um script de instalação local"
-              subtitle="Execute um arquivo YAML do Lutris."
+              title={t("Instalar de um script de instalação local")}
+              subtitle={t("Execute um arquivo YAML do Lutris.")}
               onClick={() => setView("script")}
             />
             <AddRow
               icon={<Import size={20} />}
-              title="Importar ROMs"
-              subtitle="Identifique ROMs por MD5 (TOSEC, No-Intro, Redump)."
+              title={t("Importar ROMs")}
+              subtitle={t("Identifique ROMs por MD5 (TOSEC, No-Intro, Redump).")}
               onClick={() => setView("roms")}
             />
             <AddRow
               icon={<ListPlus size={20} />}
-              title="Adicionar jogo local ou ROM de emulador"
-              subtitle="Configure um executável ou cadastre uma ROM manualmente."
+              title={t("Adicionar jogo local ou ROM de emulador")}
+              subtitle={t("Configure um executável ou cadastre uma ROM manualmente.")}
               onClick={() => setView("local")}
             />
           </div>
@@ -248,9 +249,9 @@ function ActivityLog({
   onToast: (toast: Omit<ToastMessage, "id">) => void;
 }) {
   return (
-    <section className="addgames__activity" aria-label="Atividade de adicionar jogos">
+    <section className="addgames__activity" aria-label={t("Atividade de adicionar jogos")}>
       <div className="addgames__activity-head">
-        <h2>Atividade</h2>
+        <h2>{t("Atividade")}</h2>
         <button
           type="button"
           className="btn btn--ghost btn--sm"
@@ -259,20 +260,15 @@ function ActivityLog({
             api.openLutrisLog().catch((cause) =>
               onToast({
                 tone: "danger",
-                title: "Log do Lutris indisponível",
+                title: t("Log do Lutris indisponível"),
                 detail: errorText(cause),
               }),
             );
           }}
-        >
-          Abrir log do Lutris
-        </button>
+        >{t("Abrir log do Lutris")}</button>
       </div>
       {entries.length === 0 ? (
-        <p className="addgames__hint">
-          As ações desta tela aparecem aqui. Para o progresso de um instalador,
-          abra o log do Lutris.
-        </p>
+        <p className="addgames__hint">{t("As ações desta tela aparecem aqui. Para o progresso de um instalador, abra o log do Lutris.")}</p>
       ) : (
         <ol className="addgames__activity-list">
           {entries
@@ -280,7 +276,7 @@ function ActivityLog({
             .reverse()
             .map((entry) => (
               <li key={entry.id} className={`addgames__activity-item is-${entry.tone}`}>
-                <time>{new Date(entry.at).toLocaleTimeString("pt-BR")}</time>
+                <time>{new Date(entry.at).toLocaleTimeString(getLanguage())}</time>
                 <strong>{entry.title}</strong>
                 {entry.detail && <code>{entry.detail}</code>}
               </li>
@@ -341,11 +337,15 @@ function SiteSearch({
     try {
       const found = await api.searchLutrisGames(term);
       setResults(found);
-      onLog("info", "Busca no Lutris", `${found.length} resultado(s) para "${term}".`);
+      onLog(
+        "info",
+        t("Busca no Lutris"),
+        t('{count} resultado(s) para "{term}".', { count: found.length, term }),
+      );
     } catch (cause) {
       const detail = errorText(cause);
       setError(detail);
-      onLog("danger", "Busca no Lutris falhou", detail);
+      onLog("danger", t("Busca no Lutris falhou"), detail);
     } finally {
       setBusy(false);
     }
@@ -356,19 +356,19 @@ function SiteSearch({
       await api.openInstaller(game.slug);
       onLog(
         "info",
-        "Instalador aberto no Lutris",
-        `${game.name} (${game.slug}); acompanhe no log do Lutris.`,
+        t("Instalador aberto no Lutris"),
+        t("{name} ({slug}); acompanhe no log do Lutris.", { name: game.name, slug: game.slug }),
       );
       onToast({
         tone: "info",
-        title: "Instalador aberto no Lutris",
-        detail: "Conclua a instalação e volte ao Deck.",
+        title: t("Instalador aberto no Lutris"),
+        detail: t("Conclua a instalação e volte ao Deck."),
       });
     } catch (cause) {
-      onLog("danger", "Instalador não abriu", errorText(cause));
+      onLog("danger", t("Instalador não abriu"), errorText(cause));
       onToast({
         tone: "danger",
-        title: "Não foi possível abrir o instalador",
+        title: t("Não foi possível abrir o instalador"),
         detail: errorText(cause),
       });
     }
@@ -382,15 +382,15 @@ function SiteSearch({
         data-focusable
         onClick={() =>
           onPrompt({
-            title: "Buscar no Lutris",
+            title: t("Buscar no Lutris"),
             value: query,
             onApply: (value) => void search(value),
           })
         }
       >
-        <Search size={16} aria-hidden="true" /> {query || "Digite o nome do jogo"}
+        <Search size={16} aria-hidden="true" /> {query || t("Digite o nome do jogo")}
       </button>
-      {busy && <p className="addgames__status"><Loader2 size={16} /> Buscando…</p>}
+      {busy && <p className="addgames__status"><Loader2 size={16} />{t("Buscando…")}</p>}
       {error && <p className="addgames__error">{error}</p>}
       <div className="addgames__results">
         {results.map((game) => (
@@ -411,12 +411,10 @@ function SiteSearch({
           </button>
         ))}
         {!busy && query && results.length === 0 && !error && (
-          <p className="addgames__status">Nenhum instalador encontrado.</p>
+          <p className="addgames__status">{t("Nenhum instalador encontrado.")}</p>
         )}
       </div>
-      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
-        Voltar ao menu
-      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>{t("Voltar ao menu")}</button>
     </div>
   );
 }
@@ -440,7 +438,7 @@ function WindowsForm({
 
   const submit = async () => {
     if (!name.trim()) {
-      onToast({ tone: "info", title: "Informe o nome do jogo" });
+      onToast({ tone: "info", title: t("Informe o nome do jogo") });
       return;
     }
     setBusy(true);
@@ -451,17 +449,17 @@ function WindowsForm({
         preset,
         locale,
       });
-      onLog("info", "Instalador Windows aberto", `${name} · ${preset} · ${locale}`);
+      onLog("info", t("Instalador Windows aberto"), `${name} · ${preset} · ${locale}`);
       onToast({
         tone: "info",
-        title: "Instalador do Windows aberto",
-        detail: "Escolha o .exe e conclua no Lutris.",
+        title: t("Instalador do Windows aberto"),
+        detail: t("Escolha o .exe e conclua no Lutris."),
       });
     } catch (cause) {
-      onLog("danger", "Instalador Windows falhou", errorText(cause));
+      onLog("danger", t("Instalador Windows falhou"), errorText(cause));
       onToast({
         tone: "danger",
-        title: "Não foi possível abrir o instalador",
+        title: t("Não foi possível abrir o instalador"),
         detail: errorText(cause),
       });
     } finally {
@@ -477,13 +475,13 @@ function WindowsForm({
         data-focusable
         onClick={() =>
           onPrompt({
-            title: "Nome do jogo",
+            title: t("Nome do jogo"),
             value: name,
             onApply: setName,
           })
         }
       >
-        <Gamepad2 size={16} aria-hidden="true" /> {name || "Nome do jogo"}
+        <Gamepad2 size={16} aria-hidden="true" /> {name || t("Nome do jogo")}
       </button>
       <button
         type="button"
@@ -499,7 +497,7 @@ function WindowsForm({
         data-focusable
         onClick={() =>
           onPrompt({
-            title: "Locale do instalador",
+            title: t("Locale do instalador"),
             value: locale,
             onApply: setLocale,
           })
@@ -508,11 +506,9 @@ function WindowsForm({
         Locale: {locale}
       </button>
       <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void submit()}>
-        {busy ? "Abrindo…" : "Abrir instalador"}
+        {busy ? t("Abrindo…") : t("Abrir instalador")}
       </button>
-      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
-        Voltar ao menu
-      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>{t("Voltar ao menu")}</button>
     </div>
   );
 }
@@ -534,17 +530,17 @@ function ScriptForm({
     setBusy(true);
     try {
       await api.installScript(path);
-      onLog("info", "Script aberto no Lutris", path);
+      onLog("info", t("Script aberto no Lutris"), path);
       onToast({
         tone: "info",
-        title: "Instalador aberto no Lutris",
-        detail: "Conclua a instalação e volte ao Deck.",
+        title: t("Instalador aberto no Lutris"),
+        detail: t("Conclua a instalação e volte ao Deck."),
       });
     } catch (cause) {
-      onLog("danger", "Script não abriu", `${path}: ${errorText(cause)}`);
+      onLog("danger", t("Script não abriu"), `${path}: ${errorText(cause)}`);
       onToast({
         tone: "danger",
-        title: "Não foi possível abrir o script",
+        title: t("Não foi possível abrir o script"),
         detail: errorText(cause),
       });
     } finally {
@@ -555,14 +551,12 @@ function ScriptForm({
   return (
     <div className="addgames__form">
       <p className="addgames__hint">
-        Selecione um arquivo <code>.yml</code> ou <code>.yaml</code> de instalador do Lutris.
+        {t("Selecione um arquivo .yml ou .yaml de instalador do Lutris.")}
       </p>
       <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void choose()}>
-        <FileCode2 size={16} aria-hidden="true" /> {busy ? "Abrindo…" : "Escolher script"}
+        <FileCode2 size={16} aria-hidden="true" /> {busy ? t("Abrindo…") : t("Escolher script")}
       </button>
-      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
-        Voltar ao menu
-      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>{t("Voltar ao menu")}</button>
     </div>
   );
 }
@@ -618,26 +612,26 @@ function RomImport({
       const ok = imported.filter((item) => !item.error).length;
       onLog(
         ok > 0 ? "success" : "info",
-        `Importação de ROMs: ${ok} de ${imported.length}`,
+        t("Importação de ROMs: {ok} de {total}", { ok, total: imported.length }),
         path,
       );
       imported
         .filter((item) => item.error)
         .slice(0, 5)
-        .forEach((item) => onLog("danger", "ROM não importada", `${item.file}: ${item.error}`));
+        .forEach((item) => onLog("danger", t("ROM não importada"), `${item.file}: ${item.error}`));
       onToast({
         tone: ok > 0 ? "success" : "info",
-        title: `${ok} ROM(s) importada(s)`,
+        title: t("{ok} ROM(s) importada(s)", { ok }),
         detail: ok
-          ? "A biblioteca foi atualizada."
-          : "Nenhum hash foi reconhecido. Use “Adicionar manualmente” para cadastrar cada ROM.",
+          ? t("A biblioteca foi atualizada.")
+          : t("Nenhum hash foi reconhecido. Use “Adicionar manualmente” para cadastrar cada ROM."),
       });
       if (ok > 0) onLibraryChanged();
     } catch (cause) {
-      onLog("danger", "Importação de ROMs falhou", `${path}: ${errorText(cause)}`);
+      onLog("danger", t("Importação de ROMs falhou"), `${path}: ${errorText(cause)}`);
       onToast({
         tone: "danger",
-        title: "Não foi possível importar as ROMs",
+        title: t("Não foi possível importar as ROMs"),
         detail: errorText(cause),
       });
     } finally {
@@ -647,32 +641,28 @@ function RomImport({
 
   return (
     <div className="addgames__form">
-      <p className="addgames__hint">
-        O Lutris identifica ROMs por MD5 e consulta TOSEC/No-Intro/Redump.
-      </p>
+      <p className="addgames__hint">{t("O Lutris identifica ROMs por MD5 e consulta TOSEC/No-Intro/Redump.")}</p>
       <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void choose()}>
-        <FolderSearch size={16} aria-hidden="true" /> {busy ? "Importando…" : "Escolher pasta de ROMs"}
+        <FolderSearch size={16} aria-hidden="true" /> {busy ? t("Importando…") : t("Escolher pasta de ROMs")}
       </button>
       {directory && <code className="addgames__path">{directory}</code>}
-      {busy && <p className="addgames__status"><Loader2 size={16} /> Lendo e identificando…</p>}
+      {busy && <p className="addgames__status"><Loader2 size={16} />{t("Lendo e identificando…")}</p>}
       {fixing && (
         <section
           ref={manualRef}
           className="addgames__manual"
           role="dialog"
-          aria-label="Adicionar ROM manualmente"
+          aria-label={t("Adicionar ROM manualmente")}
         >
           <header className="addgames__manual-head">
-            <h2>Adicionar ROM manualmente</h2>
+            <h2>{t("Adicionar ROM manualmente")}</h2>
             <button
               type="button"
               className="btn btn--ghost btn--sm"
               data-focusable
               data-modal-close
               onClick={() => setFixing(null)}
-            >
-              Fechar
-            </button>
+            >{t("Fechar")}</button>
           </header>
           <RomManualForm
             seed={{
@@ -713,12 +703,12 @@ function RomImport({
                   <>
                     {item.error}
                     {item.suggestedPlatform
-                      ? ` · plataforma sugerida: ${platformName(item.suggestedPlatform)}`
+                      ? ` · ${t("plataforma sugerida: {platform}", { platform: platformName(item.suggestedPlatform) ?? "" })}`
                       : ""}
                   </>
                 ) : (
                   <>
-                    Importado
+                    {t("Importado")}
                     {item.platform ? ` · ${platformName(item.platform)}` : ""}
                   </>
                 )}
@@ -730,16 +720,12 @@ function RomImport({
                 className="btn btn--ghost btn--sm"
                 data-focusable
                 onClick={() => setFixing(item)}
-              >
-                Adicionar manualmente
-              </button>
+              >{t("Adicionar manualmente")}</button>
             )}
           </div>
         ))}
       </div>
-      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
-        Voltar ao menu
-      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>{t("Voltar ao menu")}</button>
     </div>
   );
 }
@@ -779,7 +765,7 @@ function LocalGameForm({
     if (!name.trim() || !executable || !directory) {
       onToast({
         tone: "info",
-        title: "Preencha nome, executável e diretório",
+        title: t("Preencha nome, executável e diretório"),
       });
       return;
     }
@@ -800,16 +786,16 @@ function LocalGameForm({
       );
       onToast({
         tone: "success",
-        title: `${game.name} adicionado`,
-        detail: "A biblioteca foi atualizada.",
+        title: t("{name} adicionado", { name: game.name }),
+        detail: t("A biblioteca foi atualizada."),
       });
       setCreated(game);
       onLibraryChanged();
     } catch (cause) {
-      onLog("danger", "Adicionar jogo falhou", errorText(cause));
+      onLog("danger", t("Adicionar jogo falhou"), errorText(cause));
       onToast({
         tone: "danger",
-        title: "Não foi possível adicionar o jogo",
+        title: t("Não foi possível adicionar o jogo"),
         detail: errorText(cause),
       });
     } finally {
@@ -819,25 +805,21 @@ function LocalGameForm({
 
   return (
     <div className="addgames__form">
-      <div className="addgames__modes" role="tablist" aria-label="Tipo de jogo">
+      <div className="addgames__modes" role="tablist" aria-label={t("Tipo de jogo")}>
         <button
           type="button"
           className="btn btn--ghost"
           data-focusable
           aria-current={mode === "game" ? "true" : undefined}
           onClick={() => setMode("game")}
-        >
-          Jogo instalado
-        </button>
+        >{t("Jogo instalado")}</button>
         <button
           type="button"
           className="btn btn--ghost"
           data-focusable
           aria-current={mode === "rom" ? "true" : undefined}
           onClick={() => setMode("rom")}
-        >
-          ROM/Emulador
-        </button>
+        >{t("ROM/Emulador")}</button>
       </div>
       {mode === "rom" ? (
         <RomManualForm
@@ -849,18 +831,18 @@ function LocalGameForm({
         <>
       {created && (
         <div className="addgames__success" role="status">
-          <strong>{created.name} foi adicionado à biblioteca.</strong>
-          <code>{created.configPath ?? "configuração sem arquivo YAML"}</code>
-          <small>O backup do banco está no log de atividade abaixo.</small>
+          <strong>{t("{name} foi adicionado à biblioteca.", { name: created.name })}</strong>
+          <code>{created.configPath ?? t("configuração sem arquivo YAML")}</code>
+          <small>{t("O backup do banco está no log de atividade abaixo.")}</small>
         </div>
       )}
       <button
         type="button"
         className="btn btn--ghost"
         data-focusable
-        onClick={() => onPrompt({ title: "Nome do jogo", value: name, onApply: setName })}
+        onClick={() => onPrompt({ title: t("Nome do jogo"), value: name, onApply: setName })}
       >
-        {name || "Nome do jogo"}
+        {name || t("Nome do jogo")}
       </button>
       <button
         type="button"
@@ -871,30 +853,28 @@ function LocalGameForm({
         Runner: {runner === "wine" ? "Wine" : "Linux"}
       </button>
       <button type="button" className="btn btn--ghost" data-focusable onClick={() => void pick("executable")}>
-        <FolderSearch size={16} aria-hidden="true" /> {executable || "Executável"}
+        <FolderSearch size={16} aria-hidden="true" /> {executable || t("Executável")}
       </button>
       <button type="button" className="btn btn--ghost" data-focusable onClick={() => void pick("directory")}>
-        <FolderSearch size={16} aria-hidden="true" /> {directory || "Diretório de trabalho"}
+        <FolderSearch size={16} aria-hidden="true" /> {directory || t("Diretório de trabalho")}
       </button>
       <button
         type="button"
         className="btn btn--ghost"
         data-focusable
-        onClick={() => onPrompt({ title: "Argumentos", value: args, allowEmpty: true, onApply: setArgs })}
+        onClick={() => onPrompt({ title: t("Argumentos"), value: args, allowEmpty: true, onApply: setArgs })}
       >
-        Argumentos: {args || "nenhum"}
+        {t("Argumentos")}: {args || t("nenhum")}
       </button>
       {runner === "wine" && (
         <button type="button" className="btn btn--ghost" data-focusable onClick={() => void pick("prefix")}>
-          <FolderSearch size={16} aria-hidden="true" /> {prefix || "Prefixo Wine (opcional)"}
+          <FolderSearch size={16} aria-hidden="true" /> {prefix || t("Prefixo Wine (opcional)")}
         </button>
       )}
       <button type="button" className="btn btn--primary" data-focusable disabled={busy} onClick={() => void submit()}>
-        {busy ? "Adicionando…" : "Adicionar à biblioteca"}
+        {busy ? t("Adicionando…") : t("Adicionar à biblioteca")}
       </button>
-      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>
-        Voltar ao menu
-      </button>
+      <button type="button" className="btn btn--ghost" data-focusable onClick={onBack}>{t("Voltar ao menu")}</button>
         </>
       )}
     </div>

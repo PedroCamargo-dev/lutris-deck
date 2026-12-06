@@ -269,7 +269,7 @@ export const SettingsScreen = forwardRef<
 
   const runnerTrail =
     !game && tab === "runner" && schema ? (
-      <div className="settings__trail chips" role="group" aria-label="Runners">
+      <div className="settings__trail chips" role="group" aria-label={t("Runners")}>
         {schema.runners.map((runner) => (
           <button
             key={runner.slug}
@@ -306,7 +306,7 @@ export const SettingsScreen = forwardRef<
                 title={t("Reextrai o catálogo de opções do Lutris")}
               >
                 <RefreshCw size={16} aria-hidden="true" />{" "}
-                {schemaReloading ? "Recarregando catálogo…" : "Recarregar catálogo"}
+                {schemaReloading ? t("Recarregando catálogo…") : t("Recarregar catálogo")}
               </button>
               <button
                 type="button"
@@ -317,7 +317,7 @@ export const SettingsScreen = forwardRef<
                   activeView && void api.openPath(activeView.targetPath)
                 }
               >
-                <FolderOpen size={16} aria-hidden="true" /> Abrir arquivo
+                <FolderOpen size={16} aria-hidden="true" /> {t("Abrir arquivo")}
               </button>
               <button
                 type="button"
@@ -325,7 +325,7 @@ export const SettingsScreen = forwardRef<
                 data-focusable
                 title={
                   activeView?.degraded
-                    ? "Catálogo indisponível; edite pelo YAML bruto."
+                    ? t("Catálogo indisponível; edite pelo YAML bruto.")
                     : undefined
                 }
                 onClick={() => paneRefs.current.get(activeKey)?.openRaw()}
@@ -338,7 +338,7 @@ export const SettingsScreen = forwardRef<
                 data-focusable
                 onClick={() => paneRefs.current.get(activeKey)?.openHistory()}
               >
-                <History size={16} aria-hidden="true" /> Histórico
+                <History size={16} aria-hidden="true" /> {t("Histórico")}
               </button>
             </>
           )
@@ -372,7 +372,7 @@ export const SettingsScreen = forwardRef<
               }}
               scope={{ kind: "system" }}
               sections={["system"]}
-              title="Sistema"
+              title={t("Sistema")}
               lutrisRunning={lutrisRunning}
               onToast={onToast}
               onDirtyChange={(dirty) => handleDirtyChange("system", dirty)}
@@ -403,15 +403,11 @@ export const SettingsScreen = forwardRef<
             <div
               className="settings__missing"
               role="region"
-              aria-label="Configuração indisponível"
+              aria-label={t("Configuração indisponível")}
             >
+              <p>{t("O Lutris não registrou um arquivo de configuração para este jogo.")}</p>
               <p>
-                O Lutris não registrou um arquivo de configuração para este
-                jogo.
-              </p>
-              <p>
-                Sem esse arquivo o Deck não tem onde gravar as mudanças e não
-                adivinha caminhos. Configure o jogo pelo Lutris.
+                {t("Sem esse arquivo o Deck não tem onde gravar as mudanças e não adivinha caminhos. Configure o jogo pelo Lutris.")}
               </p>
               <button
                 type="button"
@@ -419,7 +415,7 @@ export const SettingsScreen = forwardRef<
                 data-focusable
                 onClick={onOpenLutris}
               >
-                <ExternalLink size={16} aria-hidden="true" /> Abrir Lutris
+                <ExternalLink size={16} aria-hidden="true" /> {t("Abrir Lutris")}
               </button>
             </div>
           ))}
@@ -427,8 +423,8 @@ export const SettingsScreen = forwardRef<
         {!game && tab === "runner" && !schema && (
           <p className="settings__placeholder">
             {schemaError
-              ? "Runners indisponíveis; edite pelo YAML bruto."
-              : "Carregando catálogo…"}
+              ? t("Runners indisponíveis; edite pelo YAML bruto.")
+              : t("Carregando catálogo…")}
           </p>
         )}
 
@@ -472,10 +468,10 @@ export const SettingsScreen = forwardRef<
 
       {schemaReloadOpen && (
         <ConfirmModal
-          title="Descartar alterações e recarregar o catálogo?"
-          message="Há rascunhos não salvos. Recarregar o catálogo agora descarta essas alterações."
-          confirmLabel="Descartar e recarregar"
-          cancelLabel="Cancelar"
+          title={t("Descartar alterações e recarregar o catálogo?")}
+          message={t("Há rascunhos não salvos. Recarregar o catálogo agora descarta essas alterações.")}
+          confirmLabel={t("Descartar e recarregar")}
+          cancelLabel={t("Cancelar")}
           tone="danger"
           onConfirm={() => {
             setSchemaReloadOpen(false);
@@ -488,10 +484,10 @@ export const SettingsScreen = forwardRef<
 
       {discardOpen && (
         <ConfirmModal
-          title="Descartar alterações?"
-          message="Há alterações ainda não salvas. Se sair agora, elas serão perdidas."
-          confirmLabel="Descartar e sair"
-          cancelLabel="Continuar editando"
+          title={t("Descartar alterações?")}
+          message={t("Há alterações ainda não salvas. Se sair agora, elas serão perdidas.")}
+          confirmLabel={t("Descartar e sair")}
+          cancelLabel={t("Continuar editando")}
           tone="danger"
           onConfirm={() => {
             discardAll();
