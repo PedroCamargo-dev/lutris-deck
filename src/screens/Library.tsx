@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Search, Plus } from "lucide-react";
 import { runnerName, serviceKey, serviceLabel } from "../lib/format";
-import type { Game } from "../lib/types";
+import type { Game, LibraryIntent } from "../lib/types";
 import { CoverGrid, type GridHandle } from "../components/CoverGrid";
 import { EmptyState } from "../components/States";
 
@@ -61,6 +61,9 @@ export function Library({
   onResultCount = () => {},
   onAddGame,
   searchActive = false,
+  intent,
+  onIntentConsumed = () => {},
+  loading = false,
 }: {
   games: Game[];
   gridRef: RefObject<GridHandle | null>;
@@ -74,9 +77,31 @@ export function Library({
   onResultCount: (count: number) => void;
   onAddGame: () => void;
   searchActive?: boolean;
+  /** Filtro one-shot pedido pela Home (“Ver todos”). */
+  intent?: LibraryIntent;
+  onIntentConsumed?: () => void;
+  /** A lista completa ainda está carregando em segundo plano. */
+  loading?: boolean;
 }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
-  const { filter, sort, runner, service } = prefs;
+  const { sort, runner, service } = prefs;
+  // O intent vale só para esta visita: fica separado das prefs para nunca
+  // entrar no localStorage (a Biblioteca volta ao filtro salvo ao reabrir).
+  const [intentFilter, setIntentFilter] = useState<LibraryIntent | null>(null);
+  const appliedIntent = useRef<LibraryIntent | null>(null);
+  const filter = intentFilter ?? prefs.filter;
+
+  useEffect(() => {
+    if (!intent) {
+      // Consumido (o pai limpa o intent): permite o mesmo filtro de novo.
+      appliedIntent.current = null;
+      return;
+    }
+    if (appliedIntent.current === intent) return;
+    appliedIntent.current = intent;
+    setIntentFilter(intent);
+    onIntentConsumed();
+  }, [intent, onIntentConsumed]);
 
   useEffect(() => {
     try {
@@ -85,6 +110,11 @@ export function Library({
       /* armazenamento indisponível; segue sem persistir */
     }
   }, [prefs]);
+
+  const chooseFilter = (next: Filter) => {
+    setIntentFilter(null);
+    setPrefs((current) => ({ ...current, filter: next }));
+  };
 
   const runners = useMemo(
     () => [
@@ -148,6 +178,7 @@ export function Library({
     query.trim().length > 0;
 
   const clearAll = () => {
+    setIntentFilter(null);
     setPrefs(DEFAULT_PREFS);
     onClearSearch();
   };
@@ -164,6 +195,19 @@ export function Library({
       target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     }
   };
+
+  if (loading && games.length === 0) {
+    return (
+      <div className="library">
+        <div className="library__head">
+          <div className="library__title">
+            <h1>Biblioteca</h1>
+            <p>Carregando os jogos do Lutris…</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (games.length === 0) {
     return (
@@ -209,18 +253,18 @@ export function Library({
           </button>
 
           <div className="chips" role="group" aria-label="Filtrar biblioteca">
-            <FilterChip active={filter === "all"} onClick={() => setPrefs((c) => ({ ...c, filter: "all" }))}>
+            <FilterChip active={filter === "all"} onClick={() => chooseFilter("all")}>
               Todos
             </FilterChip>
             <FilterChip
               active={filter === "installed"}
-              onClick={() => setPrefs((c) => ({ ...c, filter: "installed" }))}
+              onClick={() => chooseFilter("installed")}
             >
               Instalados
             </FilterChip>
             <FilterChip
               active={filter === "favorites"}
-              onClick={() => setPrefs((c) => ({ ...c, filter: "favorites" }))}
+              onClick={() => chooseFilter("favorites")}
             >
               Favoritos
             </FilterChip>

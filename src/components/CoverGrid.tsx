@@ -7,13 +7,14 @@ import {
   useState,
 } from "react";
 import type { Dir, Game } from "../lib/types";
+import { play } from "../lib/sounds";
 import { GameCard } from "./GameCard";
 
 export interface GridHandle {
-  move: (direction: Dir) => void;
-  page: (direction: "up" | "down") => void;
-  confirm: () => void;
-  context: () => void;
+  move: (direction: Dir) => boolean;
+  page: (direction: "up" | "down") => boolean;
+  confirm: () => boolean;
+  context: () => boolean;
   focusFirst: () => void;
   focusCurrent: () => void;
   blur: () => void;
@@ -128,40 +129,51 @@ export const CoverGrid = forwardRef<
     ref,
     () => ({
       move(direction) {
-        if (games.length === 0) return;
+        if (games.length === 0) return false;
         let next = focusedIndex;
         if (direction === "left") next = Math.max(0, focusedIndex - 1);
         if (direction === "right") next = Math.min(games.length - 1, focusedIndex + 1);
         if (direction === "up") {
           if (focusedIndex < columns) {
             onExitUp();
-            return;
+            play("focus");
+            return true;
           }
           next = focusedIndex - columns;
         }
         if (direction === "down") next = Math.min(games.length - 1, focusedIndex + columns);
-        if (next !== focusedIndex) {
-          setFocusedIndex(next);
-          scrollToIndex(next);
-        }
+        if (next === focusedIndex) return false;
+        setFocusedIndex(next);
+        scrollToIndex(next);
+        play("focus");
+        return true;
       },
       page(direction) {
-        if (games.length === 0) return;
+        if (games.length === 0) return false;
         const step = columns * Math.max(1, visibleRows - 1);
         const next =
           direction === "down"
             ? Math.min(games.length - 1, focusedIndex + step)
             : Math.max(0, focusedIndex - step);
+        if (next === focusedIndex) return false;
         setFocusedIndex(next);
         scrollToIndex(next);
+        play("focus");
+        return true;
       },
       confirm() {
         const game = games[focusedIndex];
-        if (game) onActivate(game);
+        if (!game) return false;
+        onActivate(game);
+        play("confirm");
+        return true;
       },
       context() {
         const game = games[focusedIndex];
-        if (game) onContext(game);
+        if (!game) return false;
+        onContext(game);
+        play("focus");
+        return true;
       },
       focusFirst() {
         if (games.length === 0) return;

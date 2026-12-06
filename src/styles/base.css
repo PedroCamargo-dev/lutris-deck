@@ -12,14 +12,22 @@ body,
 
 html {
   color-scheme: dark;
-  background: var(--ink-950);
+  background: var(--bg);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {
   margin: 0;
   overflow: hidden;
-  background: var(--ink-950);
-  color: var(--paper);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-ui);
   font-size: 17px;
   line-height: 1.5;
@@ -54,8 +62,8 @@ a {
 }
 
 ::selection {
-  background: var(--ember);
-  color: var(--ink-950);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 :focus {
@@ -76,7 +84,7 @@ a {
 /* Barras de rolagem do sistema não são do design; estas são. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--ink-600) transparent;
+  scrollbar-color: var(--control) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -89,13 +97,13 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--ink-600);
-  border: 3px solid var(--ink-950);
+  background: var(--control);
+  border: 3px solid var(--bg);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #39414f;
+  background: var(--surface-3);
 }
 
 .skip-link {

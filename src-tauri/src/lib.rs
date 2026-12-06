@@ -283,10 +283,18 @@ fn get_game(state: State<'_, AppState>, id: i64) -> Result<Game> {
     Library::open(paths)?.game(id)
 }
 
-#[tauri::command]
-fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
-    let paths = state.paths.lock().unwrap().clone();
-    let games = Library::open(paths)?.games()?;
+/// Quantos jogos cada fileira da Home mostra por preview.
+const HOME_TRACK_LIMIT: usize = 12;
+/// Teto de instalados/favoritos na Home; os totais reais vão em `counts`.
+const HOME_ROW_LIMIT: usize = 24;
+
+/// Monta a Home a partir da lista completa, **sem** tocar no banco.
+///
+/// Os totais de instalados/favoritos são calculados antes do truncate para a UI
+/// poder mostrar “24 de N” e abrir a Biblioteca completa. `installed_count`
+/// continua sendo o total real de instalados.
+fn home_from_games(games: Vec<Game>) -> HomeData {
+    let total = games.len();
 
     let mut installed: Vec<Game> = games.iter().filter(|game| game.installed).cloned().collect();
     // Mais recém-instalado primeiro: o hero cai no jogo novo quando ainda não há
@@ -296,6 +304,7 @@ fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
             .cmp(&a.installed_at)
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
+    let installed_count = installed.len();
 
     let mut continue_playing: Vec<Game> = installed
         .iter()
@@ -303,7 +312,8 @@ fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
         .cloned()
         .collect();
     continue_playing.sort_by(|a, b| b.last_played.cmp(&a.last_played));
-    continue_playing.truncate(12);
+    let continue_playing_count = continue_playing.len();
+    continue_playing.truncate(HOME_TRACK_LIMIT);
 
     let mut recent = installed.clone();
     recent.sort_by(|a, b| {
@@ -315,30 +325,40 @@ fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
     });
-    recent.truncate(12);
+    let recent_count = recent.len();
+    recent.truncate(HOME_TRACK_LIMIT);
 
-    let favorites = games
+    let mut favorites = games
         .iter()
         .filter(|game| game.favorite)
         .cloned()
         .collect::<Vec<_>>();
+    let favorites_count = favorites.len();
+    favorites.truncate(HOME_ROW_LIMIT);
 
-    let counts = HomeCounts {
-        continue_playing: continue_playing.len(),
-        recent: recent.len(),
-        installed: installed.len(),
-        favorites: favorites.len(),
-    };
+    installed.truncate(HOME_ROW_LIMIT);
 
-    Ok(HomeData {
+    HomeData {
+        counts: HomeCounts {
+            continue_playing: continue_playing_count,
+            recent: recent_count,
+            installed: installed_count,
+            favorites: favorites_count,
+        },
         continue_playing,
         recent,
-        installed: installed.clone(),
+        installed,
         favorites,
-        counts,
-        total: games.len(),
-        installed_count: installed.len(),
-    })
+        total,
+        installed_count,
+    }
+}
+
+#[tauri::command]
+fn get_home(state: State<'_, AppState>) -> Result<HomeData> {
+    let paths = state.paths.lock().unwrap().clone();
+    let games = Library::open(paths)?.games()?;
+    Ok(home_from_games(games))
 }
 
 #[tauri::command]
@@ -1349,7 +1369,51 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::image_data_url;
+    use super::{home_from_games, image_data_url};
+    use lutris_core::model::Game;
+
+    fn sample_game(id: i64, last_played: Option<i64>) -> Game {
+        Game {
+            id,
+            name: format!("Jogo {id:02}"),
+            slug: format!("jogo-{id}"),
+            runner: Some("wine".into()),
+            platform: Some("Windows".into()),
+            year: Some(2020),
+            directory: None,
+            playtime_seconds: id as f64 * 60.0,
+            last_played,
+            installed: true,
+            installed_at: Some(1_700_000_000 + id),
+            service: None,
+            favorite: true,
+            cover_path: None,
+            banner_path: None,
+            config_path: None,
+            cover_version: 0,
+            banner_version: 0,
+        }
+    }
+
+    #[test]
+    fn home_caps_rows_and_keeps_real_counts() {
+        let games = (1..=30)
+            .map(|id| sample_game(id, Some(1_700_000_000 + id * 10)))
+            .collect::<Vec<_>>();
+
+        let home = home_from_games(games);
+
+        assert_eq!(home.installed.len(), 24);
+        assert_eq!(home.favorites.len(), 24);
+        assert_eq!(home.counts.installed, 30);
+        assert_eq!(home.counts.favorites, 30);
+        assert_eq!(home.installed_count, 30);
+        assert_eq!(home.total, 30);
+        assert_eq!(home.counts.continue_playing, 30);
+        assert_eq!(home.counts.recent, 30);
+        assert_eq!(home.continue_playing.len(), 12);
+        assert_eq!(home.recent.len(), 12);
+    }
 
     #[test]
     fn reads_jpeg_as_data_url() {

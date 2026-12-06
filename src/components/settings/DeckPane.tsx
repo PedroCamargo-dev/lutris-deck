@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { ACTION_LABELS, PHYSICAL_LABELS } from "../../lib/controller";
 import { errorText } from "../../lib/errors";
+import { configure as configureSounds, test as testSound } from "../../lib/sounds";
 import type {
   BehaviorSettings,
   ControllerMap,
   DeckSettings,
   PhysicalButton,
+  Theme,
   ToastMessage,
 } from "../../lib/types";
 import type { PhysicalPress } from "../../screens/Settings";
@@ -225,6 +227,34 @@ export function DeckPane({
     [save, saving, settings],
   );
 
+  const chooseTheme = useCallback(
+    (theme: Theme) => {
+      if (!settings || saving || settings.theme === theme) return;
+      void save(
+        { ...settings, theme },
+        theme === "light" ? "Tema claro ativado" : "Tema escuro ativado",
+      );
+    },
+    [save, saving, settings],
+  );
+
+  const toggleSounds = useCallback(() => {
+    if (!settings || saving) return;
+    const enabled = !settings.sounds.enabled;
+    configureSounds({ enabled });
+    if (enabled) testSound();
+    void save(
+      { ...settings, sounds: { enabled } },
+      enabled ? "Sons ligados" : "Sons desligados",
+    );
+  }, [save, saving, settings]);
+
+  const playTest = useCallback(() => {
+    if (!settings?.sounds.enabled) return;
+    configureSounds({ enabled: true });
+    testSound();
+  }, [settings]);
+
   if (loading && !settings) {
     return (
       <div className="deck-pane" aria-busy="true">
@@ -371,9 +401,91 @@ export function DeckPane({
         </div>
       </section>
 
+      <section className="deck-section" aria-label="Aparência e som">
+        <div className="deck-section__head">
+          <h2>Aparência e som</h2>
+          <p>Estes ajustes também salvam na hora.</p>
+        </div>
+
+        <div className="deck-list">
+          <div className="deck-row">
+            <div className="deck-row__text">
+              <span className="deck-row__title">Tema</span>
+              <span className="deck-row__help">
+                Papel quente para ambientes claros; o escuro é o padrão.
+              </span>
+            </div>
+            <div className="deck-row__actions">
+              <button
+                type="button"
+                className={`btn btn--sm ${
+                  settings.theme === "dark" ? "btn--primary" : "btn--ghost"
+                }`}
+                data-focusable
+                disabled={saving}
+                onClick={() => chooseTheme("dark")}
+              >
+                Escuro
+              </button>
+              <button
+                type="button"
+                className={`btn btn--sm ${
+                  settings.theme === "light" ? "btn--primary" : "btn--ghost"
+                }`}
+                data-focusable
+                disabled={saving}
+                onClick={() => chooseTheme("light")}
+              >
+                Claro
+              </button>
+            </div>
+          </div>
+
+          <div className="deck-row">
+            <div className="deck-row__text">
+              <span className="deck-row__title">Sons de navegação</span>
+              <span className="deck-row__help">
+                Foco, confirmar, voltar e erro. Desligado por padrão.
+              </span>
+            </div>
+            <div className="deck-row__actions">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.sounds.enabled}
+                aria-label="Sons de navegação"
+                className={`deck-switch ${
+                  settings.sounds.enabled ? "is-on" : ""
+                }`}
+                data-focusable
+                disabled={saving}
+                onClick={toggleSounds}
+              >
+                <span className="deck-switch__track" aria-hidden="true">
+                  <span className="deck-switch__thumb" />
+                </span>
+                <span className="deck-switch__label">
+                  {settings.sounds.enabled ? "Ligado" : "Desligado"}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-focusable
+                disabled={saving || !settings.sounds.enabled}
+                onClick={playTest}
+              >
+                Testar som
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <p className="deck-note">
         Guide continua fixo: segure para voltar ao jogo. O mapeamento vale na
-        hora, sem reiniciar. Tema claro, i18n e sons chegam no Marco 5.
+        hora, sem reiniciar. Tema, sons e desempenho fazem parte do Marco 5;
+        i18n fica para depois.
       </p>
 
       {saving && (

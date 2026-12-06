@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/mark.svg" />
@@ -10,6 +10,19 @@
       content="Lutris Deck: uma casca 10-foot para o Lutris, navegável por controle."
     />
     <title>Lutris Deck</title>
+    <script>
+      // Aplica o tema antes do primeiro paint; o App confirma com os ajustes.
+      (function () {
+        try {
+          var theme = localStorage.getItem("lutris-deck.theme");
+          if (theme === "light" || theme === "dark") {
+            document.documentElement.dataset.theme = theme;
+          }
+        } catch (error) {
+          // localStorage indisponível: o padrão escuro do CSS vale.
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

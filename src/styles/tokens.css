@@ -1,40 +1,246 @@
+/* ─────────────────────────────────────────────────────────────
+   Tokens do tema
+   Canais RGB: o alfa vira `rgba(var(--*-rgb), .x)` e o tema troca
+   só o canal, sem inventar um token por intensidade.
+   ───────────────────────────────────────────────────────────── */
+
 :root {
-  /* Tinta: preto quente, não cinza neutro. */
-  --ink-950: #07080b;
-  --ink-900: #0b0d12;
-  --ink-850: #10131a;
-  --ink-800: #151922;
-  --ink-700: #1e232e;
-  --ink-600: #2a3140;
+  --bg-rgb: 7, 8, 11;
+  --surface-rgb: 16, 19, 26;
+  --text-rgb: 245, 241, 232;
+  --accent-rgb: 255, 122, 61;
+  --ok-rgb: 116, 224, 164;
+  --warn-rgb: 242, 196, 92;
+  --danger-rgb: 255, 100, 100;
+  --info-rgb: 120, 170, 255;
+  --info-soft-rgb: 159, 199, 255;
+  --ok-soft-rgb: 143, 224, 164;
+  --danger-soft-rgb: 255, 142, 142;
+  --cool-rgb: 47, 75, 110;
+  --shadow-rgb: 0, 0, 0;
 
-  --line: rgba(245, 241, 232, 0.1);
-  --line-strong: rgba(245, 241, 232, 0.18);
+  /* Tinta da arte de fallback: o pôster é escuro nos dois temas. */
+  --art-ink-rgb: 245, 241, 232;
 
-  --paper: #f5f1e8;
-  --paper-dim: #c9c3b6;
-  --paper-mute: #8f8a7e;
+  /* Superfícies */
+  --bg: #07080b;
+  --bg-elevated: #0b0d12;
+  --surface: #10131a;
+  --surface-2: #171b24;
+  --surface-3: #1e232e;
+  --surface-4: #151922;
+  --control: #2a3140;
+
+  /* Aliases históricos de tinta. */
+  --ink-950: var(--bg);
+  --ink-900: var(--bg-elevated);
+  --ink-850: var(--surface);
+  --ink-800: var(--surface-4);
+  --ink-700: var(--surface-3);
+  --ink-600: var(--control);
+
+  /* Texto */
+  --text: #f5f1e8;
+  --text-dim: #c9c3b6;
+  --text-mute: #8f8a7e;
+  /* Secundário sobre superfície elevada (ink-800): no escuro é o mute; no
+     claro, o mute só passa AA sobre bg/surface, então usa o dim. */
+  --text-mute-raised: #8f8a7e;
+
+  --line: rgba(var(--text-rgb), 0.1);
+  --line-strong: rgba(var(--text-rgb), 0.18);
+
+  /* Aliases históricos de papel (no escuro, papel = texto claro). */
+  --paper: var(--text);
+  --paper-dim: var(--text-dim);
+  --paper-mute: var(--text-mute);
 
   /* Brasa: o acento da sala, não um roxo de template. */
-  --ember: #ff7a3d;
-  --ember-soft: #ffb089;
-  --ember-deep: #b8451c;
+  --accent: #ff7a3d;
+  --accent-soft: #ffb089;
+  --accent-deep: #b8451c;
+  --on-accent: #180a05;
 
+  /* Aliases históricos de brasa. */
+  --ember: var(--accent);
+  --ember-soft: var(--accent-soft);
+  --ember-deep: var(--accent-deep);
+
+  /* Estados */
   --ok: #74e0a4;
+  --ok-soft: #8fe0a4;
   --warn: #f2c45c;
+  --warn-soft: #f7dda0;
   --danger: #ff6464;
+  --danger-soft: #ff8e8e;
+  --info: #a9c7ff;
+  --info-soft: #9fc7ff;
 
+  --glow-warm: rgba(var(--accent-rgb), 0.1);
+  --glow-cool: rgba(var(--cool-rgb), 0.14);
+
+  /* Camadas de arte: modal escurece, papel cobre hero/backdrop. */
+  --dim: rgba(0, 0, 0, 0.55);
+  --backdrop-veil: rgba(7, 8, 11, 0.7);
+  --backdrop-scrim:
+    radial-gradient(120% 100% at 70% 0%, transparent 0%, var(--backdrop-veil) 46%, var(--bg) 100%),
+    linear-gradient(
+      90deg,
+      rgba(var(--bg-rgb), 0.94) 0%,
+      rgba(var(--bg-rgb), 0.55) 48%,
+      rgba(var(--bg-rgb), 0.24) 100%
+    );
+  --hero-scrim:
+    linear-gradient(
+      90deg,
+      rgba(var(--bg-rgb), 0.97) 0%,
+      rgba(var(--bg-rgb), 0.76) 40%,
+      rgba(var(--bg-rgb), 0.12) 78%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(var(--bg-rgb), 0.98) 0%,
+      rgba(var(--bg-rgb), 0.22) 52%,
+      transparent 78%
+    );
+  --hero-scrim-ambient:
+    linear-gradient(
+      90deg,
+      rgba(var(--bg-rgb), 0.97) 0%,
+      rgba(var(--bg-rgb), 0.8) 42%,
+      rgba(var(--bg-rgb), 0.24) 72%,
+      rgba(var(--bg-rgb), 0.06) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(var(--bg-rgb), 0.98) 0%,
+      rgba(var(--bg-rgb), 0.16) 55%,
+      transparent 80%
+    );
+  --page-scrim:
+    linear-gradient(
+      90deg,
+      rgba(var(--bg-rgb), 0.97) 0%,
+      rgba(var(--bg-rgb), 0.72) 48%,
+      rgba(var(--bg-rgb), 0.12) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(var(--bg-rgb), 0.98) 0%,
+      rgba(var(--bg-rgb), 0.2) 55%,
+      transparent 80%
+    );
+  --page-scrim-ambient:
+    linear-gradient(
+      90deg,
+      rgba(var(--bg-rgb), 0.97) 0%,
+      rgba(var(--bg-rgb), 0.86) 40%,
+      rgba(var(--bg-rgb), 0.5) 72%,
+      rgba(var(--bg-rgb), 0.3) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(var(--bg-rgb), 0.98) 0%,
+      rgba(var(--bg-rgb), 0.32) 55%,
+      transparent 82%
+    );
+
+  --brightness-backdrop: 0.5;
+  --brightness-hero: 0.88;
+  --brightness-panel: 0.34;
+
+  --shadow-lift:
+    0 18px 40px -18px rgba(0, 0, 0, 0.92),
+    0 2px 0 rgba(255, 255, 255, 0.04) inset;
+
+  /* Glifos de controle: cores físicas/branding, iguais nos dois temas. */
+  --glyph-pad-ink: #0b0d12;
+  --glyph-xbox-a: #5bbd63;
+  --glyph-xbox-b: #e05a52;
+  --glyph-xbox-b-ink: #1a0706;
+  --glyph-xbox-x: #4a90e2;
+  --glyph-xbox-x-ink: #06101d;
+  --glyph-xbox-y: #f2c94c;
+  --glyph-xbox-y-ink: #1a1405;
+  --glyph-neutral: #2b2f38;
+  --glyph-ps: #1a1d24;
+
+  /* Geometria e movimento */
   --radius-sm: 8px;
   --radius: 14px;
   --radius-lg: 24px;
 
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --shadow-lift:
-    0 18px 40px -18px rgba(0, 0, 0, 0.92),
-    0 2px 0 rgba(255, 255, 255, 0.04) inset;
 
   --font-display: "Archivo Variable", "Archivo", system-ui, sans-serif;
   --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, monospace;
 
   --gutter: clamp(24px, 4vw, 64px);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Tema claro “papel quente”: mesma sala, luz do dia.
+   Contraste AA: text 15:1, text-dim 7:1, text-mute 4.75:1,
+   accent 5.26:1, on-accent ~6:1.
+   ───────────────────────────────────────────────────────────── */
+
+:root[data-theme="light"] {
+  --bg-rgb: 244, 239, 228;
+  --surface-rgb: 255, 253, 247;
+  --text-rgb: 27, 26, 23;
+  --accent-rgb: 168, 67, 26;
+  --ok-rgb: 23, 102, 63;
+  --warn-rgb: 138, 90, 0;
+  --danger-rgb: 179, 38, 30;
+  --info-rgb: 36, 84, 143;
+  --info-soft-rgb: 49, 97, 156;
+  --ok-soft-rgb: 47, 122, 82;
+  --danger-soft-rgb: 161, 39, 32;
+  --cool-rgb: 90, 105, 125;
+  --shadow-rgb: 60, 45, 25;
+
+  --bg: #f4efe4;
+  --bg-elevated: #faf5ea;
+  --surface: #fffdf7;
+  --surface-2: #ece5d7;
+  --surface-3: #e4dccd;
+  --surface-4: #d8cfbf;
+  --control: #c9bfae;
+
+  --text: #1b1a17;
+  --text-dim: #4f4a41;
+  --text-mute: #6f695d;
+  --text-mute-raised: #4f4a41;
+
+  --line: rgba(var(--text-rgb), 0.12);
+  --line-strong: rgba(var(--text-rgb), 0.22);
+
+  --accent: #a8431a;
+  --accent-soft: #8f3a16;
+  --accent-deep: #7d3210;
+  --on-accent: #fffaf0;
+
+  --ok: #17663f;
+  --ok-soft: #2f7a52;
+  --warn: #8a5a00;
+  --warn-soft: #7a4f00;
+  --danger: #b3261e;
+  --danger-soft: #a12720;
+  --info: #24548f;
+  --info-soft: #31619c;
+
+  --dim: rgba(27, 26, 23, 0.45);
+  --backdrop-veil: rgba(244, 239, 228, 0.55);
+
+  --brightness-backdrop: 1.1;
+  --brightness-hero: 1.02;
+  --brightness-panel: 0.9;
+
+  --shadow-lift:
+    0 18px 40px -20px rgba(60, 45, 25, 0.35),
+    0 1px 0 rgba(255, 255, 255, 0.6) inset;
+
+  --glyph-neutral: #d8cfbf;
+  --glyph-ps: #e4dccd;
 }

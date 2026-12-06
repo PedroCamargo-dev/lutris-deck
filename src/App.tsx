@@ -4,6 +4,7 @@ import { errorText } from "./lib/errors";
 import { formatDuration } from "./lib/format";
 import { activateActive, focusFirst, moveFocus, scrollPage } from "./lib/focus";
 import { useGameEvents, useGamepad, useKeyboard } from "./lib/gamepad";
+import { configure as configureSounds, play as playSound } from "./lib/sounds";
 import type {
   DeckSettings,
   Dir,
@@ -14,6 +15,7 @@ import type {
   GameRunningEvent,
   GlyphFamily,
   HomeData,
+  LibraryIntent,
   Route,
   RunningInfo,
   SessionRecord,
@@ -55,6 +57,8 @@ export default function App() {
   const [environment, setEnvironment] = useState<EnvironmentInfo | null>(null);
   const [home, setHome] = useState<HomeData | null>(null);
   const [games, setGames] = useState<Game[]>([]);
+  const [gamesLoading, setGamesLoading] = useState(true);
+  const [libraryIntent, setLibraryIntent] = useState<LibraryIntent | null>(null);
   const [route, setRoute] = useState<Route>("home");
   const [zone, setZone] = useState<"nav" | "grid">("nav");
   const [family, setFamily] = useState<GlyphFamily>("keyboard");
@@ -109,6 +113,7 @@ export default function App() {
   };
 
   const pushToast = useCallback((toast: Omit<ToastMessage, "id">) => {
+    if (toast.tone === "danger") playSound("error");
     const id = ++toastSeq.current;
     setToasts((list) => [...list.slice(-2), { id, ...toast }]);
     const ttl = toast.tone === "danger" ? 12_000 : 6_500;
@@ -121,32 +126,58 @@ export default function App() {
     setToasts((list) => list.filter((item) => item.id !== id));
   }, []);
 
+  const applyDeckAppearance = useCallback((settings: DeckSettings | null) => {
+    const theme = settings?.theme ?? "dark";
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("lutris-deck.theme", theme);
+    } catch {
+      /* espelho é conveniência; o app segue com o tema em memória */
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", theme === "light" ? "#f4efe4" : "#07080b");
+    }
+    configureSounds({ enabled: settings?.sounds.enabled ?? false });
+  }, []);
+
   const load = useCallback(async () => {
     setBoot("loading");
     setBootError("");
+    setGamesLoading(true);
     try {
-      const [env, homeData, gameList] = await Promise.all([
+      const [env, homeData, settings] = await Promise.all([
         api.environment(),
         api.home(),
-        api.games(),
+        api.deckSettings().catch(() => null),
       ]);
       setEnvironment(env);
       setHome(homeData);
-      setGames(gameList);
+      setDeckSettings(settings);
+      applyDeckAppearance(settings);
       if (env.gamepad.family) setFamily(normalizeFamily(env.gamepad.family));
       setBoot("ready");
       const last = await api.lastSession().catch(() => null);
       setLastSession(last);
-      void api.deckSettings().then(setDeckSettings).catch(() => setDeckSettings(null));
+      void api
+        .games()
+        .then(setGames)
+        .catch(() => setGames([]))
+        .finally(() => setGamesLoading(false));
     } catch (error) {
       setBootError(errorText(error));
       setBoot("error");
+      setGamesLoading(false);
     }
-  }, []);
+  }, [applyDeckAppearance]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    applyDeckAppearance(deckSettings);
+  }, [applyDeckAppearance, deckSettings]);
 
   const go = useCallback(
     (next: Route) => {
@@ -168,6 +199,21 @@ export default function App() {
     [pushToast],
   );
 
+  const handleOpenLibrary = useCallback(
+    (intent: LibraryIntent) => {
+      setLibraryIntent(intent);
+      go("library");
+    },
+    [go],
+  );
+
+  const consumeLibraryIntent = useCallback(() => setLibraryIntent(null), []);
+
+  const cancelUninstall = useCallback(() => {
+    playSound("back");
+    setPendingUninstall(false);
+  }, []);
+
   const openSettings = useCallback(() => {
     setSettingsGame(null);
     setPanelGame(null);
@@ -178,6 +224,7 @@ export default function App() {
   }, []);
 
   const handleBackFromSettings = useCallback(() => {
+    playSound("back");
     if (stateRef.current.settingsGame) {
       settingsReturnFocus.current = true;
       setSettingsGame(null);
@@ -191,6 +238,7 @@ export default function App() {
   }, []);
 
   const closePanel = useCallback(() => {
+    playSound("back");
     setPanelGame(null);
     window.setTimeout(() => {
       if (stateRef.current.route === "library") {
@@ -225,6 +273,7 @@ export default function App() {
   );
 
   const closeSearch = useCallback(() => {
+    playSound("back");
     setSearchOpen(false);
     window.setTimeout(() => {
       if (stateRef.current.route === "library") {
@@ -254,6 +303,7 @@ export default function App() {
   }, []);
 
   const handleBackFromGame = useCallback(() => {
+    playSound("back");
     const target = stateRef.current.returnRoute;
     setGamePage(null);
     setRoute(target === "game" ? "library" : target);
@@ -344,6 +394,7 @@ export default function App() {
   }, []);
 
   const handleBackFromAdd = useCallback(() => {
+    playSound("back");
     setRoute("library");
     void refreshLibrary();
     window.setTimeout(() => {
@@ -359,6 +410,7 @@ export default function App() {
   }, []);
 
   const handleBackFromRunners = useCallback(() => {
+    playSound("back");
     setRoute("system");
     window.setTimeout(() => {
       if (!focusFirst(".system [data-open-runners]")) {
@@ -676,7 +728,7 @@ export default function App() {
           return;
         }
         if (message.kind === "button" && message.button === "back") {
-          setPendingUninstall(false);
+          cancelUninstall();
           return;
         }
         if (message.kind === "button" && message.button === "confirm") {
@@ -914,7 +966,7 @@ export default function App() {
           return;
       }
     },
-    [closePanel, closeSearch, go, handleAddGame, handleBackFromAdd, handleBackFromGame, handleBackFromRunners],
+    [closePanel, closeSearch, go, handleAddGame, handleBackFromAdd, handleBackFromGame, handleBackFromRunners, cancelUninstall],
   );
 
   const handleStop = useCallback(() => {
@@ -1137,6 +1189,7 @@ export default function App() {
               onFocusGame={setFocusedGame}
               onOpenLutris={handleOpenLutris}
               onOpenGame={handleOpenGame}
+              onOpenLibrary={handleOpenLibrary}
             />
           ) : (
             <div className="screen">
@@ -1158,6 +1211,9 @@ export default function App() {
             onResultCount={setSearchResultCount}
             onAddGame={handleAddGame}
             searchActive={searchOpen}
+            loading={gamesLoading}
+            intent={libraryIntent ?? undefined}
+            onIntentConsumed={consumeLibraryIntent}
           />
         )}
 
@@ -1279,7 +1335,7 @@ export default function App() {
           confirmLabel="Abrir Lutris"
           tone="danger"
           onConfirm={confirmUninstall}
-          onCancel={() => setPendingUninstall(false)}
+          onCancel={cancelUninstall}
         />
       )}
     </div>

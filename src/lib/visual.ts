@@ -1,3 +1,8 @@
+/**
+ * Arte de fallback intencionalmente escura nos dois temas: sem capa, o
+ * gradiente e o monograma funcionam como um pôster, não como chrome. Por isso
+ * estas cores não seguem os tokens de tema (exceção documentada na auditoria).
+ */
 const palettes: Array<[string, string]> = [
   ["#2b1a12", "#7c3d20"],
   ["#0f2027", "#2c5364"],

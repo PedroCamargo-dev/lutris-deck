@@ -1,3 +1,4 @@
+import { play } from "./sounds";
 import type { Dir } from "./types";
 
 const FOCUSABLE = "[data-focusable]";
@@ -49,6 +50,7 @@ export function moveFocus(direction: Dir, root: ParentNode = document): boolean 
   const active = document.activeElement as HTMLElement | null;
   if (!active || !nodes.includes(active)) {
     focusElement(nodes[0]);
+    play("focus");
     return true;
   }
 
@@ -102,6 +104,7 @@ export function moveFocus(direction: Dir, root: ParentNode = document): boolean 
 
   if (!best) return false;
   focusElement(best);
+  play("focus");
   return true;
 }
 
@@ -121,6 +124,7 @@ export function activateActive(): boolean {
   const active = activeFocusable();
   if (!active) return false;
   active.click();
+  play("confirm");
   return true;
 }
 

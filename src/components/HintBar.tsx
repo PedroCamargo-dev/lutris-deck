@@ -117,7 +117,7 @@ export function HintBar({
       </div>
       <div className="hintbar__end">
         <span className="hintbar__family">{family === "keyboard" ? "Teclado e mouse" : "Controle"}</span>
-        <span className="hintbar__version">Lutris Deck · Marco 4</span>
+        <span className="hintbar__version">Lutris Deck · Marco 5</span>
       </div>
     </footer>
   );

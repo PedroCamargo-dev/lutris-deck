@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Play } from "lucide-react";
 import { formatLastPlayed, formatPlaytime, gameMeta } from "../lib/format";
-import type { Game, GlyphFamily, HomeData } from "../lib/types";
+import type { Game, GlyphFamily, HomeData, LibraryIntent } from "../lib/types";
 import { gradientFor, hasWideBanner, initials } from "../lib/visual";
 import { EmptyState } from "./States";
 import { GameCard } from "./GameCard";
@@ -16,6 +16,7 @@ export function Home({
   onFocusGame,
   onOpenLutris,
   onOpenGame,
+  onOpenLibrary,
 }: {
   data: HomeData;
   family: GlyphFamily;
@@ -24,6 +25,8 @@ export function Home({
   onFocusGame: (game: Game) => void;
   onOpenLutris: () => void;
   onOpenGame: (game: Game) => void;
+  /** Abre a Biblioteca já filtrada pelos totais da Home. */
+  onOpenLibrary?: (intent: LibraryIntent) => void;
 }) {
   const hero =
     data.continuePlaying[0] ?? data.installed[0] ?? data.recent[0] ?? null;
@@ -137,6 +140,10 @@ export function Home({
           <Row
             title="Instalados"
             games={data.installed}
+            total={data.counts.installed}
+            onOpenLibrary={
+              onOpenLibrary ? () => onOpenLibrary("installed") : undefined
+            }
             onPlay={onPlay}
             onDetails={onDetails}
             onFocusGame={onFocusGame}
@@ -146,6 +153,10 @@ export function Home({
           <Row
             title="Favoritos"
             games={data.favorites}
+            total={data.counts.favorites}
+            onOpenLibrary={
+              onOpenLibrary ? () => onOpenLibrary("favorites") : undefined
+            }
             onPlay={onPlay}
             onDetails={onDetails}
             onFocusGame={onFocusGame}
@@ -168,22 +179,41 @@ export function Home({
 function Row({
   title,
   games,
+  total = games.length,
+  onOpenLibrary,
   onPlay,
   onDetails,
   onFocusGame,
 }: {
   title: string;
   games: Game[];
+  /** Total real da fileira antes do preview; habilita “Ver todos”. */
+  total?: number;
+  onOpenLibrary?: () => void;
   onPlay: (game: Game) => void;
   onDetails: (game: Game) => void;
   onFocusGame: (game: Game) => void;
 }) {
   const id = `row-${title.toLowerCase().replace(/\s+/g, "-")}`;
+  const truncated = total > games.length;
   return (
     <section className="row" aria-labelledby={id}>
       <div className="row__head">
         <h2 id={id}>{title}</h2>
-        <span className="row__count">{games.length}</span>
+        <span className="row__count">
+          {truncated ? `${games.length} de ${total}` : games.length}
+        </span>
+        {truncated && onOpenLibrary && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-focusable
+            style={{ marginLeft: "auto" }}
+            onClick={onOpenLibrary}
+          >
+            Ver todos
+          </button>
+        )}
       </div>
       <div className="row__track">
         {games.map((game) => (
