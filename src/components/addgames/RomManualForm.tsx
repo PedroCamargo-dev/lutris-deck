@@ -49,13 +49,17 @@ export function RomManualForm({
       });
   }, [onLog, onToast]);
 
+  const seedFile = seed?.file ?? "";
+  const seedName = seed?.name ?? "";
+  const seedPlatform = seed?.platform ?? "";
+
   useEffect(() => {
-    setFile(seed?.file ?? "");
-    setName(seed?.name ?? "");
-    setPlatform(seed?.platform ?? "");
+    setFile(seedFile);
+    setName(seedName);
+    setPlatform(seedPlatform);
     setNameEdited(false);
     setPlatformEdited(false);
-  }, [seed]);
+  }, [seedFile, seedName, seedPlatform]);
 
   const currentPlatform = platforms.find((item) => item.id === platform);
 
@@ -133,6 +137,7 @@ export function RomManualForm({
         type="button"
         className="btn btn--ghost"
         data-focusable
+        data-rom-first
         onClick={() => void pickFile()}
       >
         <FileSearch size={16} aria-hidden="true" />

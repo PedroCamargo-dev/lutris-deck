@@ -258,6 +258,24 @@ struct AddedRom {
 }
 
 #[derive(Debug, Deserialize)]
+struct HelperError {
+    error: String,
+}
+
+fn helper_failure(stdout: &str, stderr: &str) -> String {
+    if let Ok(parsed) = serde_json::from_str::<HelperError>(stdout.trim()) {
+        return parsed.error;
+    }
+    stderr
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_else(|| stdout.trim())
+        .to_string()
+}
+
+#[derive(Debug, Deserialize)]
 struct AddedGame {
     id: i64,
     slug: String,
@@ -629,23 +647,23 @@ fn run_add_rom_helper(paths: &LutrisPaths, input: &RomManualInput) -> Result<Add
         .output()
         .map_err(|error| LutrisError::Config(format!("não foi possível executar o Python: {error}")))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let parsed: AddedRom = match serde_json::from_str(stdout.trim()) {
-        Ok(parsed) => parsed,
-        Err(error) => {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let detail = stderr.lines().last().unwrap_or(stdout.trim());
-            return Err(LutrisError::Config(format!(
-                "o Lutris não adicionou a ROM: {error}: {detail}"
-            )));
-        }
-    };
+    let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
         return Err(LutrisError::Config(format!(
             "o Lutris não adicionou a ROM (código {}): {}",
             output.status.code().unwrap_or(-1),
-            stdout.trim()
+            helper_failure(&stdout, &stderr)
         )));
     }
+    let parsed: AddedRom = match serde_json::from_str(stdout.trim()) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return Err(LutrisError::Config(format!(
+                "o Lutris não adicionou a ROM: {error}: {}",
+                helper_failure(&stdout, &stderr)
+            )));
+        }
+    };
     if parsed.slug.is_empty() || parsed.configpath.is_empty() {
         return Err(LutrisError::Config(
             "o Lutris devolveu uma resposta incompleta".into(),
@@ -743,5 +761,20 @@ mod tests {
         let payload = build_rom_add_payload(&input).unwrap();
         assert_eq!(payload["platform"], "snes");
         assert_eq!(payload["platform_label"], "Super Nintendo (SNES)");
+    }
+
+    #[test]
+    fn helper_failure_prefers_json_error_on_stdout() {
+        let stdout = r#"{"error": "já existe um jogo com o identificador 'test-game'"}"#;
+        let stderr = "2026-12-06 10:11:18,364: Invalid glxinfo received";
+        assert_eq!(
+            helper_failure(stdout, stderr),
+            "já existe um jogo com o identificador 'test-game'"
+        );
+    }
+
+    #[test]
+    fn helper_failure_falls_back_to_last_stderr_line() {
+        assert_eq!(helper_failure("not json", "warning\npython error"), "python error");
     }
 }

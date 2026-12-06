@@ -327,7 +327,8 @@ final e com `_`/`.` convertidos em espaço. É só um rascunho: o campo é edit�
 - **Python:** validar o contrato do helper com uma chamada real apenas em smoke
   manual, com Lutris fechado e XDG temporário; incluir um caso `atari-st` para
   conferir que o helper troca `disk-a` (não só `main_file`) e grava
-  `directory=""`. O CI cobre o contrato pelo lado Rust com helper injetado.
+  `directory=dirname(rom)`. O CI cobre o contrato pelo lado Rust com helper
+  injetado.
 - **Frontend:** `pnpm build` (tsc + vite). Verificação manual no preview: fluxo
   de importação com falha → cadastro manual; modo ROM/Emulador; troca de
   plataforma; estados de erro; prefill preservado ao corrigir várias ROMs.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowLeft,
@@ -583,6 +583,7 @@ function RomImport({
   const [directory, setDirectory] = useState("");
   const [fixing, setFixing] = useState<RomImportResult | null>(null);
   const [platforms, setPlatforms] = useState<RomPlatform[]>([]);
+  const manualRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     void api
@@ -593,20 +594,18 @@ function RomImport({
       });
   }, []);
 
+  useEffect(() => {
+    if (!fixing) return;
+    manualRef.current?.scrollIntoView({ block: "nearest" });
+    manualRef.current
+      ?.querySelector<HTMLElement>("[data-rom-first]")
+      ?.focus();
+  }, [fixing?.file]);
+
   const platformName = (id: string | null | undefined) => {
     if (!id) return null;
     return platforms.find((item) => item.id === id)?.label ?? id;
   };
-
-  useEffect(() => {
-    if (!fixing) return;
-    const timer = window.setTimeout(() => {
-      document
-        .querySelector<HTMLElement>(".addgames__manual [data-focusable]")
-        ?.focus();
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [fixing]);
 
   const choose = async () => {
     const path = await api.pickPath(true);
@@ -658,6 +657,7 @@ function RomImport({
       {busy && <p className="addgames__status"><Loader2 size={16} /> Lendo e identificando…</p>}
       {fixing && (
         <section
+          ref={manualRef}
           className="addgames__manual"
           role="dialog"
           aria-label="Adicionar ROM manualmente"
