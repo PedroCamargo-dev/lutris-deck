@@ -261,6 +261,36 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Helper Python `rom_add.py` valida arquivo, slug e plataforma; backend faz
       backup `0600`, fsync e rollback como no fluxo local.
 
+## Marco 7 — biblioteca, dados e i18n (em andamento)
+
+### 7.1 — Gênero com filtro (concluído em 2026-12-06)
+
+- [x] `Game.genres`/`genreState` (`known`/`not_found`/`missing`) em Rust e TS.
+- [x] Cache persistente em `~/.cache/lutris-deck/genres.json` (`0600`,
+      escrita atômica), TTL de 7 dias para sucesso e 1 dia para 404.
+- [x] `fetch_genre` com timeout, User-Agent, 404 = “sem fonte” e
+      429/5xx/rede sem cache.
+- [x] Enriquecimento manual/opt-in, uma requisição a cada ~300 ms, cancelável,
+      com `force` em **Atualizar** e opção **Só instalados**.
+- [x] `Game` decorado em todos os comandos que o devolvem.
+- [x] Filtro **Gênero** na Biblioteca com contagem por gênero, banner de
+      pendentes e gêneros na tela do jogo.
+- [x] Nenhuma escrita no `pga.db` neste subprojeto.
+
+### 7.2 — Playtime (planejado; 0.7.0)
+
+- [ ] Ledger de sessões em SQLite separado, anexado ao `pga.db` na mesma
+      transação; idempotência por hash.
+- [ ] Sync manual com prévia, confirmação, backup e rollback; recusa WAL e
+      Lutris/jogo aberto.
+- [ ] `games.playtime` em horas; leitura converte horas → segundos.
+
+### 7.3 — i18n (planejado; 0.8.0)
+
+- [ ] Dicionário tipado pt-BR/inglês, `format.ts` com `t`, settings v3.
+- [ ] UI inteira traduzida; dados do Lutris (nomes de gênero) permanecem no
+      idioma de origem.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.

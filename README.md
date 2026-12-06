@@ -12,7 +12,7 @@ por runner e por jogo) com diff, backup, journal e undo.
 
 ---
 
-## O que já funciona (Marcos 1 a 5)
+## O que já funciona (Marcos 1 a 7.1)
 
 - **Leitura da biblioteca real** em `pga.db`, sempre em modo somente leitura.
 - **Detecção de caminhos** espelhando o Lutris 0.5.22:
@@ -20,9 +20,9 @@ por runner e por jogo) com diff, backup, journal e undo.
   (`~/.var/app/net.lutris.Lutris/...`).
 - **Home** com destaque, “Continuar jogando”, “Instalados”, “Favoritos” e
   “Recentes”.
-- **Biblioteca** em grid virtualizado, filtros (Todos/Instalados/Favoritos),
-  ordenação (A–Z/Recentes/Mais jogados) e fundo dinâmico com a arte do jogo em
-  foco.
+- **Biblioteca** em grid virtualizado, filtros (Todos/Instalados/Favoritos e
+  **gênero**), ordenação (A–Z/Recentes/Mais jogados) e fundo dinâmico com a
+  arte do jogo em foco.
 - **Controle** lido no Rust com `gilrs` (evdev/udev), com hot-plug, repetição de
   D-pad/analógico, glifos por família (Xbox/PlayStation/Switch) e fallback de
   teclado.
@@ -182,6 +182,24 @@ O resultado da última instalação/remoção fica guardado: se você sair da te
 durante o download, o Deck mostra o desfecho ao voltar — inclusive falhas e
 cancelamentos.
 
+## Gênero e filtro (Marco 7.1)
+
+A Biblioteca ganha o filtro **Gênero**. O `pga.db` não guarda gênero, então o
+Deck consulta `https://lutris.net/api/games/<slug>` e mantém um cache local em
+`~/.cache/lutris-deck/genres.json` (`0600`, escrita atômica):
+
+| Situação | Comportamento |
+|---|---|
+| Jogo com gênero | Entra no filtro e mostra os gêneros na tela do jogo. |
+| Jogo sem detalhe no lutris.net | Fica como “sem fonte” e não entra no filtro. |
+| Ainda não consultado | Aparece como “pendente”; o banner oferece **Atualizar** e **Só instalados**. |
+
+O enriquecimento é **manual e opt-in**, uma requisição a cada ~300 ms, com
+progresso e cancelamento. O cache de sucesso vale 7 dias e o de “não
+encontrado” vale 1 dia; um cache vencido continua visível até você atualizar.
+**Atualizar** força a re-busca. Nenhuma escrita é feita no `pga.db`. Os nomes
+de gênero são exibidos como o Lutris devolve (canônico em inglês).
+
 ## Tema, sons e performance (Marco 5)
 
 Em **Ajustes → Deck → Aparência e som**:
@@ -213,9 +231,6 @@ precisam ser validados na janela nativa.
 ## O que ainda não existe (honesto)
 
 - **Flatpak** (decidido fora do Marco 5; AppImage/DEB/RPM já existem).
-- **Filtro por gênero:** a API de lista do Lutris não devolve gênero e o
-  endpoint de detalhe exige uma requisição por jogo; fica para um
-  enriquecimento em cache depois.
 - **i18n** e **modo sessão no login manager**.
 - Sincronizar o tempo jogado de volta no `pga.db`. O Deck só escreve no banco
   em “Adicionar local”/“Importar ROMs”; o playtime fica no journal de sessões.
@@ -231,8 +246,6 @@ precisam ser validados na janela nativa.
   volta com jogo rodando é segurar Guide (ou encerrar o launcher pela bandeja).
   Se o seu controle não entrega o botão Guide ao `/dev/input`, me avise: a
   alternativa é minimizar o Deck em vez de escondê-lo, ou um atalho global.
-- **Filtro por gênero.** O `pga.db` não expõe gênero; virá da API do Lutris no
-  Marco 4.
 - **Trocar capa com o Lutris aberto.** O arquivo é escrito de forma atômica
   com backup e o Deck nunca escreve no `pga.db`; se o Lutris estiver aberto,
   reinicie-o para ver a nova arte.
@@ -463,5 +476,7 @@ lutris-deck/
    — adicionar jogos na 0.2.0; runners na 0.3.0.
 5. ~~Polimento: tema claro/escuro, sons, performance 1000+ e AppImage/DEB/RPM~~
    — 0.4.0. Flatpak, gênero, i18n, modo sessão e Guide no Wayland ficaram fora.
-6. Próximos passos: Flatpak/Flathub, filtro por gênero com cache, i18n e
-   sincronização de playtime com backup/rollback.
+6. ~~Marco 7.1: filtro por gênero com cache do lutris.net~~ — 0.6.0.
+7. Próximos passos: Marco 7.2 (sincronizar playtime com backup/rollback),
+   Marco 7.3 (i18n pt-BR/inglês), depois Flatpak/Flathub e modo sessão.
+   Roteiro completo em `docs/superpowers/specs/2026-12-06-marco-7-biblioteca-dados-i18n-design.md`.
