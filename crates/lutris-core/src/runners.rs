@@ -141,6 +141,8 @@ pub struct RunnerDone {
     pub folder: String,
     pub status: RunnerDoneStatus,
     pub message: String,
+    /// Unix ms do fim da operação; a UI usa para deduplicar o mesmo evento.
+    pub finished_at: i64,
 }
 
 #[derive(Debug, Deserialize)]

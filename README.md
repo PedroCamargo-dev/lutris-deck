@@ -164,6 +164,10 @@ A verificação aceita os três layouts reais do Wine/Proton (`bin/wine`,
 verifica a integridade da extração e a presença de um Wine executável, e não
 promete mais do que isso. Instalação e remoção exigem o Lutris fechado.
 
+O resultado da última instalação/remoção fica guardado: se você sair da tela
+durante o download, o Deck mostra o desfecho ao voltar — inclusive falhas e
+cancelamentos.
+
 ## O que ainda não existe (honesto)
 
 - Tema claro, i18n e sons (Marco 5).

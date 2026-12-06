@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   AlertTriangle,
@@ -147,6 +147,7 @@ export function RunnersScreen({
   const [installing, setInstalling] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<WineVersionInfo | null>(null);
   const [removing, setRemoving] = useState(false);
+  const shownDone = useRef(0);
 
   const demoUnavailable = useCallback(
     (action: string) => {
@@ -177,6 +178,36 @@ export function RunnersScreen({
     void load();
   }, [load]);
 
+  const handleDone = useCallback(
+    (done: RunnerDone) => {
+      if (done.finishedAt && shownDone.current === done.finishedAt) return;
+      shownDone.current = done.finishedAt;
+      setProgress(null);
+      setCancelBusy(false);
+      if (done.status === "success") {
+        onToast({
+          tone: "success",
+          title: `${done.folder} instalada`,
+          detail: done.message || "A versão já está disponível no Lutris.",
+        });
+      } else if (done.status === "cancelled") {
+        onToast({
+          tone: "info",
+          title: "Instalação cancelada",
+          detail: done.message || "Nada foi publicado.",
+        });
+      } else {
+        onToast({
+          tone: "danger",
+          title: "A instalação falhou",
+          detail: done.message,
+        });
+      }
+      void load();
+    },
+    [load, onToast],
+  );
+
   useEffect(() => {
     if (isDemo) return;
     let disposed = false;
@@ -187,29 +218,8 @@ export function RunnersScreen({
         setProgress(event.payload);
       }),
       listen<RunnerDone>("runner-done", (event) => {
-        const done = event.payload;
-        setProgress(null);
-        setCancelBusy(false);
-        if (done.status === "success") {
-          onToast({
-            tone: "success",
-            title: `${done.folder} instalada`,
-            detail: done.message || "A versão já está disponível no Lutris.",
-          });
-        } else if (done.status === "cancelled") {
-          onToast({
-            tone: "info",
-            title: "Instalação cancelada",
-            detail: done.message || "Nada foi publicado.",
-          });
-        } else {
-          onToast({
-            tone: "danger",
-            title: "A instalação falhou",
-            detail: done.message,
-          });
-        }
-        void load();
+        handleDone(event.payload);
+        void api.takeRunnerDone();
       }),
     ])
       .then((fns) => {
@@ -224,7 +234,7 @@ export function RunnersScreen({
       disposed = true;
       disposers.forEach((fn) => fn());
     };
-  }, [load, onToast]);
+  }, [handleDone]);
 
   useEffect(() => {
     if (isDemo) return;
@@ -238,10 +248,19 @@ export function RunnersScreen({
       .catch(() => {
         /* retomar é conveniência: falhar aqui não quebra a tela */
       });
+    api
+      .takeRunnerDone()
+      .then((done) => {
+        if (disposed || !done) return;
+        handleDone(done);
+      })
+      .catch(() => {
+        /* o resultado perdido não pode quebrar a lista */
+      });
     return () => {
       disposed = true;
     };
-  }, []);
+  }, [handleDone]);
 
   const installBlocked = lutrisRunning || gameRunning;
   const actionLocked = Boolean(progress) || installing || removing;

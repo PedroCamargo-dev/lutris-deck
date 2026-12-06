@@ -429,4 +429,6 @@ export interface RunnerDone {
   folder: string;
   status: RunnerDoneStatus;
   message: string;
+  /** Unix ms do fim; a tela usa para deduplicar o mesmo resultado. */
+  finishedAt: number;
 }

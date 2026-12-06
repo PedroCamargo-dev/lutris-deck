@@ -232,6 +232,8 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
       mesmo filesystem.
 - [x] Instalação/publicação atômica (`renameat2` + fsync), erros `runner_*` e
       testes com tar sintético, symlink/hardlink, xz bomb e cross-device.
+- [x] Resultado persistente ao voltar à tela e smoke real da lixeira, de um
+      segundo layout (Kron4ek) e do cancelamento durante a extração.
 
 ## Marco 5 — polimento
 

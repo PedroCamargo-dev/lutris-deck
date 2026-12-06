@@ -84,12 +84,14 @@ impl RunnerTask {
 
 struct RunnerState {
     task: Mutex<Option<RunnerTask>>,
+    last_done: Mutex<Option<RunnerDone>>,
 }
 
 impl Default for RunnerState {
     fn default() -> Self {
         Self {
             task: Mutex::new(None),
+            last_done: Mutex::new(None),
         }
     }
 }
@@ -944,18 +946,24 @@ fn install_wine_version(
                 folder: task_folder.clone(),
                 status: RunnerDoneStatus::Success,
                 message: "versão instalada e verificada".into(),
+                finished_at: Utc::now().timestamp_millis(),
             },
             Err(error) if runners::is_cancellation(error) => RunnerDone {
                 folder: task_folder.clone(),
                 status: RunnerDoneStatus::Cancelled,
                 message: "instalação cancelada; temporários removidos".into(),
+                finished_at: Utc::now().timestamp_millis(),
             },
             Err(error) => RunnerDone {
                 folder: task_folder.clone(),
                 status: RunnerDoneStatus::Error,
                 message: error.to_string(),
+                finished_at: Utc::now().timestamp_millis(),
             },
         };
+        if let Ok(mut slot) = app_state.runners.last_done.lock() {
+            *slot = Some(done.clone());
+        }
         let _ = handle.emit("runner-done", done);
     });
 
@@ -982,7 +990,21 @@ fn get_runner_task(state: State<'_, AppState>) -> Option<RunnerProgress> {
         .task
         .lock()
         .ok()
-        .and_then(|slot| slot.as_ref().map(RunnerTask::snapshot))
+        .and_then(|slot| {
+            slot.as_ref()
+                .filter(|task| task.kind == RunnerTaskKind::Install)
+                .map(RunnerTask::snapshot)
+        })
+}
+
+#[tauri::command]
+fn take_runner_done(state: State<'_, AppState>) -> Option<RunnerDone> {
+    state
+        .runners
+        .last_done
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
 }
 
 #[tauri::command]
@@ -1299,6 +1321,7 @@ pub fn run() {
             install_wine_version,
             cancel_runner_install,
             get_runner_task,
+            take_runner_done,
             remove_wine_version,
             get_config_schema,
             get_config,

@@ -31,6 +31,7 @@ import type {
   Preflight,
   RawConfig,
   RomImportResult,
+  RunnerDone,
   RunnerList,
   RunnerProgress,
   RunningInfo,
@@ -366,6 +367,11 @@ export const api = {
   async getRunnerTask(): Promise<RunnerProgress | null> {
     if (isDemo) return null;
     return invoke<RunnerProgress | null>("get_runner_task");
+  },
+
+  async takeRunnerDone(): Promise<RunnerDone | null> {
+    if (isDemo) return null;
+    return invoke<RunnerDone | null>("take_runner_done");
   },
 
   async removeWineVersion(folder: string): Promise<void> {
