@@ -335,7 +335,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 pnpm build
 ```
 
-Hoje são **114 testes** no `lutris-core` (1 ignorado de rede) e **11 no
+Hoje são **124 testes** no `lutris-core` (1 ignorado de rede) e **11 no
 `src-tauri`**. Os testes do adaptador cobrem:
 
 - leitura de biblioteca com capas, favoritos e flags;

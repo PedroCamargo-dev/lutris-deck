@@ -598,6 +598,16 @@ function RomImport({
     return platforms.find((item) => item.id === id)?.label ?? id;
   };
 
+  useEffect(() => {
+    if (!fixing) return;
+    const timer = window.setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(".addgames__manual [data-focusable]")
+        ?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [fixing]);
+
   const choose = async () => {
     const path = await api.pickPath(true);
     if (!path) return;
@@ -647,13 +657,18 @@ function RomImport({
       {directory && <code className="addgames__path">{directory}</code>}
       {busy && <p className="addgames__status"><Loader2 size={16} /> Lendo e identificando…</p>}
       {fixing && (
-        <section className="addgames__manual" aria-label="Adicionar ROM manualmente">
+        <section
+          className="addgames__manual"
+          role="dialog"
+          aria-label="Adicionar ROM manualmente"
+        >
           <header className="addgames__manual-head">
             <h2>Adicionar ROM manualmente</h2>
             <button
               type="button"
               className="btn btn--ghost btn--sm"
               data-focusable
+              data-modal-close
               onClick={() => setFixing(null)}
             >
               Fechar
