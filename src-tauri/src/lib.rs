@@ -559,14 +559,13 @@ fn open_lutris_log() -> Result<()> {
             "log do Lutris não encontrado; abra o Lutris uma vez para criá-lo".into(),
         ));
     };
-    std::process::Command::new("xdg-open")
+    let mut command = std::process::Command::new("xdg-open");
+    command
         .arg(&path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| LutrisError::Process(format!("não foi possível abrir o log: {error}")))
+        .stderr(Stdio::null());
+    lutris_core::cli::spawn_detached(command, "o log do Lutris")
 }
 
 #[tauri::command]

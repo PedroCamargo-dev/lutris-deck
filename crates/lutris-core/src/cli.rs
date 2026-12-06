@@ -11,6 +11,21 @@ pub enum LutrisCli {
     Flatpak,
 }
 
+/// Inicia um processo de vida curta e o colhe numa thread separada.
+///
+/// `spawn()` sem `wait()` deixa zumbis; um zumbi chamado `lutris` já foi
+/// confundido com o cliente aberto e bloqueou o Deck inteiro. O `wait` não
+/// atrasa o comando: a thread só espera o filho terminar.
+pub fn spawn_detached(mut command: Command, what: &str) -> Result<()> {
+    let mut child = command
+        .spawn()
+        .map_err(|error| LutrisError::Process(format!("não foi possível abrir {what}: {error}")))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 impl LutrisCli {
     pub fn detect(paths: &LutrisPaths) -> Result<Self> {
         if let Some(bin) = std::env::var_os("LUTRIS_DECK_LUTRIS_BIN") {
@@ -109,25 +124,23 @@ impl LutrisCli {
 
     /// Abre a interface GTK do Lutris (fallback explícito para o que o Deck não cobre).
     pub fn open_app(&self) -> Result<()> {
-        self.command()
+        let mut command = self.command();
+        command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| LutrisError::Process(format!("não foi possível abrir o Lutris: {e}")))
+            .stderr(Stdio::null());
+        spawn_detached(command, "o Lutris")
     }
 
     /// Abre um instalador interativo na janela do Lutris.
     pub fn open_installer(&self, slug: &str) -> Result<()> {
-        self.command()
+        let mut command = self.command();
+        command
             .arg(format!("lutris:install/{slug}"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| LutrisError::Process(format!("não foi possível abrir o instalador: {e}")))
+            .stderr(Stdio::null());
+        spawn_detached(command, "o instalador")
     }
 }
 
