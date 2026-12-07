@@ -88,7 +88,9 @@ capas frias sem competir com elas.
 - **Home:** hero + fileiras horizontais. O hero é a peça; as fileiras são o
   corredor.
 - **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
-  rola por conta própria; o cabeçalho fica. O card preserva a **capa 3:4**
+  rola por conta própria; o cabeçalho fica. O grid tem **12px de folga no
+  topo** (e 4px nas laterais) para o anel de foco não ser cortado. O card
+  preserva a **capa 3:4**
   inteira; o corpo reserva **92px**, com o texto alinhado ao rodapé (20px após
   a capa, 12px até a borda). O título tem **até duas linhas**. Nomes muito
   longos usam reticências (o nome completo continua no `aria-label` e nas telas
