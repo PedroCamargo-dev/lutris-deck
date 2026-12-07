@@ -89,7 +89,8 @@ capas frias sem competir com elas.
   corredor.
 - **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
   rola por conta própria; o cabeçalho fica. O card preserva a **capa 3:4**
-  inteira; o título tem **até duas linhas** com altura reservada. Nomes muito
+  inteira; o corpo reserva **92px**, com o texto alinhado ao rodapé (20px após
+  a capa, 12px até a borda). O título tem **até duas linhas**. Nomes muito
   longos usam reticências (o nome completo continua no `aria-label` e nas telas
   de detalhe), sem tooltip nativo sobre a arte.
 - **Sistema:** grid de seções com fatos e paths; botões de recarregar/abrir.

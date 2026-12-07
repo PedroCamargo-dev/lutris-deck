@@ -579,9 +579,12 @@
 }
 
 .game-card__body {
-  display: block;
+  display: flex;
   flex: none;
-  padding: 9px 11px 11px;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 92px;
+  padding: 20px 11px 12px;
   background: linear-gradient(180deg, transparent, rgba(var(--bg-rgb), 0.35));
 }
 

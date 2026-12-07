@@ -23,7 +23,7 @@ export interface GridHandle {
 
 const GAP = 20;
 const MIN_CARD = 190;
-const CARD_BODY = 74;
+const CARD_BODY = 92;
 
 export const CoverGrid = forwardRef<
   GridHandle,
