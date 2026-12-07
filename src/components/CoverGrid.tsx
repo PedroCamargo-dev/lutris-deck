@@ -23,7 +23,7 @@ export interface GridHandle {
 
 const GAP = 20;
 const MIN_CARD = 190;
-const CARD_RATIO = 1.45;
+const CARD_RATIO = 1.55;
 
 export const CoverGrid = forwardRef<
   GridHandle,

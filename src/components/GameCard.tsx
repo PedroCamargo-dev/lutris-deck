@@ -32,6 +32,7 @@ export function GameCard({
       data-grid-card={variant === "grid" ? "true" : undefined}
       style={style}
       aria-label={`${game.name}. ${runnerLabel(game)}${game.installed ? "" : `. ${t("Não instalado")}`}`}
+      title={game.name}
       onClick={() => onActivate(game)}
       onFocus={() => onFocus(game)}
       onMouseEnter={() => onFocus(game)}
