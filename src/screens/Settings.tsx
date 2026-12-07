@@ -37,6 +37,7 @@ export interface SettingsHandle {
   requestClose: () => void;
   switchTab: (delta: number) => void;
   openHistory: () => void;
+  openRunner: (slug: string) => void;
   isDirty: () => boolean;
   removeFocused: () => void;
 }
@@ -234,16 +235,23 @@ export const SettingsScreen = forwardRef<
     row?.querySelector<HTMLElement>("[data-settings-remove]")?.click();
   }, []);
 
+  const openRunner = useCallback((slug: string) => {
+    setTab("runner");
+    setSelectedRunner(slug);
+    setVisitedRunners((list) => (list.includes(slug) ? list : [...list, slug]));
+  }, []);
+
   useImperativeHandle(
     ref,
     () => ({
       requestClose,
       switchTab,
       openHistory: () => paneRefs.current.get(activeKey)?.openHistory(),
+      openRunner,
       isDirty: () => dirtyCount > 0,
       removeFocused,
     }),
-    [activeKey, dirtyCount, removeFocused, requestClose, switchTab],
+    [activeKey, dirtyCount, openRunner, removeFocused, requestClose, switchTab],
   );
 
   const subtitle = game

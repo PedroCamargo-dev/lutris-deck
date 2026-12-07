@@ -173,7 +173,7 @@ Em **Sistema → Lutris → Gerenciar runners**:
 | Listar | Versões do `lutris.net/api/runners/wine` + pastas locais, tamanho em disco e jogos que usam cada uma. |
 | Instalar | Confere espaço, baixa o `.tar.xz` com progresso e cancelamento, extrai e publica a pasta de forma atômica. |
 | Remover | Exige Lutris fechado, manda a pasta para a lixeira XDG e nunca apaga em definitivo. |
-| Outros runners | PCSX2, PPSSPP, RPCS3 e ShadPS4 são só listados; instalar/remover abre o Lutris. |
+| Emuladores | PCSX2, PPSSPP, RPCS3 e ShadPS4 aparecem com **Configurar**, que abre o editor de runner do Deck (BIOS, renderer etc.), e **Abrir no Lutris** para instalar/atualizar. |
 
 A verificação aceita os três layouts reais do Wine/Proton (`bin/wine`,
 `dist/bin/wine` e `files/bin/wine`). O lutris.net não publica checksum: o Deck

@@ -411,6 +411,15 @@ export default function App() {
     setRoute("runners");
   }, []);
 
+  const handleConfigureRunner = useCallback((slug: string) => {
+    setPanelGame(null);
+    setSearchOpen(false);
+    setZone("nav");
+    setSettingsGame(null);
+    setRoute("settings");
+    window.setTimeout(() => settingsRef.current?.openRunner(slug), 60);
+  }, []);
+
   const handleBackFromRunners = useCallback(() => {
     playSound("back");
     setRoute("system");
@@ -1262,6 +1271,7 @@ export default function App() {
           <RunnersScreen
             onBack={handleBackFromRunners}
             onToast={pushToast}
+            onConfigureRunner={handleConfigureRunner}
             lutrisRunning={environment?.lutrisRunning ?? false}
             gameRunning={Boolean(runningGame)}
           />

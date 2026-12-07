@@ -18,6 +18,7 @@ import type {
   RunnerDone,
   RunnerList,
   RunnerProgress,
+  SchemaResponse,
   ToastMessage,
   WineVersionInfo,
 } from "../lib/types";
@@ -27,6 +28,17 @@ type InstallTarget = {
   version: WineVersionInfo;
   preflight: Preflight;
 };
+
+const EMULATOR_SLUGS = [
+  "pcsx2",
+  "ppsspp",
+  "rpcs3",
+  "shadps4",
+  "dolphin",
+  "libretro",
+  "dosbox",
+  "scummvm",
+];
 
 const PHASE_LABEL: Record<string, MessageKey> = {
   checking: "Checando espaço",
@@ -142,15 +154,18 @@ function removeMessage(version: WineVersionInfo): string {
 export function RunnersScreen({
   onBack,
   onToast,
+  onConfigureRunner,
   lutrisRunning,
   gameRunning,
 }: {
   onBack: () => void;
   onToast: (toast: Omit<ToastMessage, "id">) => void;
+  onConfigureRunner: (slug: string) => void;
   lutrisRunning: boolean;
   gameRunning: boolean;
 }) {
   const [list, setList] = useState<RunnerList | null>(null);
+  const [schema, setSchema] = useState<SchemaResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
@@ -195,6 +210,13 @@ export function RunnersScreen({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    api
+      .configSchema()
+      .then(setSchema)
+      .catch(() => setSchema(null));
+  }, []);
 
   const handleDone = useCallback(
     (done: RunnerDone) => {
@@ -297,6 +319,34 @@ export function RunnersScreen({
     if (!list) return [];
     return (list.others ?? []).map(otherRow);
   }, [list]);
+
+  const emulators = useMemo(() => {
+    const bySlug = new Map<
+      string,
+      { slug: string; label: string; installed: boolean; configurable: boolean }
+    >();
+    for (const runner of schema?.runners ?? []) {
+      if (!EMULATOR_SLUGS.includes(runner.slug)) continue;
+      bySlug.set(runner.slug, {
+        slug: runner.slug,
+        label: runner.label,
+        installed: others.some((item) => item.key === runner.slug && item.installed),
+        configurable: !runner.error && (runner.runner?.length ?? 0) > 0,
+      });
+    }
+    for (const other of others) {
+      if (!EMULATOR_SLUGS.includes(other.key) || bySlug.has(other.key)) continue;
+      bySlug.set(other.key, {
+        slug: other.key,
+        label: other.label,
+        installed: other.installed,
+        configurable: false,
+      });
+    }
+    return [...bySlug.values()].sort(
+      (a, b) => EMULATOR_SLUGS.indexOf(a.slug) - EMULATOR_SLUGS.indexOf(b.slug),
+    );
+  }, [others, schema]);
 
   const unspecified = useMemo(() => {
     if (!list) return [];
@@ -742,30 +792,43 @@ export function RunnersScreen({
             )}
           </section>
 
-          <section className="runners__section" aria-label={t("Outros runners")}>
+          <section className="runners__section" aria-label={t("Emuladores")}>
             <div className="runners__section-head">
-              <h2>{t("Outros runners")}</h2>
-              <p>{t("PCSX2, PPSSPP, RPCS3 e ShadPS4 são gerenciados pelo próprio Lutris. Aqui o Deck só mostra o que existe e abre a porta.")}</p>
+              <h2>{t("Emuladores")}</h2>
+              <p>{t("Configuração global do runner. Instalar ou atualizar abre o Lutris.")}</p>
             </div>
-            {others.length === 0 ? (
-              <p className="runners__empty">{t("Nenhum runner extra encontrado em runners/.")}</p>
+            {emulators.length === 0 ? (
+              <p className="runners__empty">{t("Nenhum emulador encontrado em runners/.")}</p>
             ) : (
               <div className="runners__others">
-                {others.map((runner) => (
-                  <div key={runner.key} className="runners__other">
+                {emulators.map((runner) => (
+                  <div key={runner.slug} className="runners__other">
                     <div className="runners__other-text">
                       <strong>{runner.label}</strong>
                       <small>
                         {runner.installed ? t("Instalado") : t("Não instalado")}
+                        {runner.configurable ? "" : ` · ${t("sem catálogo de opções")}`}
                       </small>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      data-focusable
-                      onClick={() => void openLutris()}
-                    >
-                      <ExternalLink size={15} aria-hidden="true" />{t("Abrir no Lutris")}</button>
+                    <div className="runners__other-actions">
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        data-focusable
+                        disabled={!runner.configurable}
+                        onClick={() => onConfigureRunner(runner.slug)}
+                      >
+                        {t("Configurar")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        data-focusable
+                        onClick={() => void openLutris()}
+                      >
+                        <ExternalLink size={15} aria-hidden="true" /> {t("Abrir no Lutris")}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

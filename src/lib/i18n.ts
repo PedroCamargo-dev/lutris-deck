@@ -586,6 +586,10 @@ export const ptBR = {
   "{count} alteração(ões) · backup criado": "{count} alteração(ões) · backup criado",
   "Descartar e sair": "Descartar e sair",
   "Continuar editando": "Continuar editando",
+  "Emuladores": "Emuladores",
+  "Configuração global do runner. Instalar ou atualizar abre o Lutris.": "Configuração global do runner. Instalar ou atualizar abre o Lutris.",
+  "sem catálogo de opções": "sem catálogo de opções",
+  "Nenhum emulador encontrado em runners/.": "Nenhum emulador encontrado em runners/.",
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -1170,6 +1174,10 @@ export const enUS: Record<MessageKey, string> = {
   "{count} alteração(ões) · backup criado": "{count} change(s) · backup created",
   "Descartar e sair": "Discard and leave",
   "Continuar editando": "Keep editing",
+  "Emuladores": "Emulators",
+  "Configuração global do runner. Instalar ou atualizar abre o Lutris.": "Global runner configuration. Installing or updating opens Lutris.",
+  "sem catálogo de opções": "no option catalog",
+  "Nenhum emulador encontrado em runners/.": "No emulator found in runners/.",
 };
 
 let current: Language = "pt-BR";

@@ -305,6 +305,14 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Adicionar jogos/ROMs, Runners e Sistema.
 - [x] `scripts/check-i18n.mjs` no CI para impedir strings PT fora do dicionário.
 
+### 7.5 — Emuladores na tela de runners (concluído em 2026-12-06; 0.10.0)
+
+- [x] Seção **Emuladores** em **Sistema → Gerenciar runners**.
+- [x] **Configurar** abre Ajustes → Runners já no runner escolhido, usando o
+      editor e o schema reais (PCSX2, RPCS3, ShadPS4, Dolphin etc.).
+- [x] Runner sem catálogo (ex.: PPSSPP no Lutris 0.5.22) fica desabilitado com
+      aviso; instalar/atualizar continua abrindo o Lutris.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.

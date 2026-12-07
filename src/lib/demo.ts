@@ -488,6 +488,28 @@ const linuxRunner: RunnerSchema = {
   error: null,
 };
 
+const pcsx2RendererDef = optionDef("pcsx2", "renderer", "choice", "Renderer", "Vídeo", {
+  default: "vulkan",
+  choices: [
+    { label: "Vulkan", value: "vulkan" },
+    { label: "OpenGL", value: "gl" },
+  ],
+  help: "Backend gráfico usado pelo PCSX2.",
+});
+
+const pcsx2BiosDef = optionDef("pcsx2", "bios", "file", "BIOS", "Sistema", {
+  default: "",
+  help: "Caminho da BIOS do PlayStation 2.",
+});
+
+const pcsx2Runner: RunnerSchema = {
+  slug: "pcsx2",
+  label: "PCSX2",
+  game: [],
+  runner: [pcsx2RendererDef, pcsx2BiosDef],
+  error: null,
+};
+
 const wineRunner: RunnerSchema = {
   slug: "wine",
   label: "Wine",
@@ -505,10 +527,39 @@ export const demoSchema: SchemaResponse = {
   system: [gamemodeDef, mangohudDef, envDef],
   systemDefaults: { gamemode: false, mangohud: false },
   systemDefaultsByRunner: { wine: { mangohud: true } },
-  runners: [wineRunner, linuxRunner],
+  runners: [wineRunner, linuxRunner, pcsx2Runner],
 };
 
 export const demoConfigs: Record<string, ConfigView> = {
+  "runner:pcsx2": {
+    scope: { kind: "runner", runner: "pcsx2" },
+    targetPath: `${demoConfigDir}/runners/pcsx2.yml`,
+    runner: "pcsx2",
+    exists: true,
+    hash: "demo-pcsx2-1",
+    degraded: false,
+    note: null,
+    groups: [
+      {
+        name: "Vídeo",
+        entries: [
+          configEntry(pcsx2RendererDef, {
+            effective: "vulkan",
+            origin: "runner",
+          }),
+        ],
+      },
+      {
+        name: "Sistema",
+        entries: [
+          configEntry(pcsx2BiosDef, {
+            effective: "",
+            origin: "runner",
+          }),
+        ],
+      },
+    ],
+  },
   system: {
     scope: { kind: "system" },
     targetPath: `${demoConfigDir}/system.yml`,

@@ -4561,6 +4561,13 @@
   font-size: 0.78rem;
 }
 
+.runners__other-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .runners__spin {
   animation: runners-spin 900ms linear infinite;
 }
