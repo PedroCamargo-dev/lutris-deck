@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Search, X } from "lucide-react";
+import { moveFocus } from "../lib/focus";
 import { t } from "../lib/i18n";
 
 export const ROWS: string[][] = [
   ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
   ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
   ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ç"],
-  ["z", "x", "c", "v", "b", "n", "m", "-", "'"],
+  ["z", "x", "c", "v", "b", "n", "m", "&", "-", "'"],
 ];
 
-export const ACCENTS = ["á", "à", "â", "ã", "é", "ê", "í", "ó", "ô", "õ", "ú", "ü", "ç"];
+export const ACCENTS = ["á", "à", "â", "ã", "é", "ê", "í", "ó", "ô", "õ", "ú", "ü"];
 
 export function SearchOverlay({
   query,
@@ -53,6 +54,19 @@ export function SearchOverlay({
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const arrows: Record<string, "left" | "right" | "up" | "down"> = {
+        ArrowLeft: "left",
+        ArrowRight: "right",
+        ArrowUp: "up",
+        ArrowDown: "down",
+      };
+      const direction = arrows[event.key];
+      if (direction) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (panelRef.current) moveFocus(direction, panelRef.current);
+        return;
+      }
       if (event.key === "Escape" || event.key === "Enter") {
         event.preventDefault();
         event.stopPropagation();

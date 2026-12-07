@@ -84,7 +84,7 @@ capas frias sem competir com elas.
 ## Layout
 
 - **Shell:** topbar (marca, abas, estado) → main (tela) → hint bar. O main é o
-  único que rola.
+  único que rola. As abas ficam **centradas na tela** entre a marca e o estado.
 - **Home:** hero + fileiras horizontais. O hero é a peça; as fileiras são o
   corredor.
 - **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
@@ -105,7 +105,9 @@ capas frias sem competir com elas.
   “Tempo jogado” (Lutris + Deck) e “Ações” (pasta, capa, configurar,
   desinstalar no Lutris). A é o botão Jogar; B volta.
 - **Busca:** overlay de teclado de sofá, com display da query, acentos, dígitos,
-  letras e ações (espaço/apagar/limpar/buscar). O grid filtra ao vivo; B fecha.
+  letras, `&` e ações (espaço/apagar/limpar/concluir). O grid filtra ao vivo,
+  ignorando pontuação (`Moss & Machine` casa com “moss machine”); B fecha,
+  setas/D-pad navegam. O `ç` aparece uma vez só.
 - **Painel de detalhes:** drawer à direita com scrim; foco protegido, B fecha.
 - **Estados:** splash, vazio, erro, não instalado, carregando, crash.
 
