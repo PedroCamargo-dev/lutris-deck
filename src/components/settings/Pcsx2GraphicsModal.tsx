@@ -1,10 +1,48 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { errorText } from "../../lib/errors";
 import { t } from "../../lib/i18n";
-import type { Pcsx2Graphics, ToastMessage } from "../../lib/types";
+import type {
+  Pcsx2Change,
+  Pcsx2Entry,
+  Pcsx2Section,
+  Pcsx2Settings,
+  ToastMessage,
+} from "../../lib/types";
 
 const SCALES = [1, 2, 3, 4, 5, 6];
+const SECTION = "EmuCore/GS";
+const UPSCALE = "upscale_multiplier";
+
+function findEntry(
+  settings: Pcsx2Settings | null,
+  section: string,
+  key: string,
+): Pcsx2Entry | null {
+  const found = settings?.sections.find((item) => item.name === section);
+  return found?.entries.find((entry) => entry.key === key) ?? null;
+}
+
+function withValue(
+  settings: Pcsx2Settings,
+  section: string,
+  key: string,
+  value: string,
+): Pcsx2Settings {
+  return {
+    ...settings,
+    sections: settings.sections.map((item) =>
+      item.name === section
+        ? {
+            ...item,
+            entries: item.entries.map((entry) =>
+              entry.key === key ? { ...entry, value } : entry,
+            ),
+          }
+        : item,
+    ),
+  };
+}
 
 export function Pcsx2GraphicsModal({
   open,
@@ -15,25 +53,33 @@ export function Pcsx2GraphicsModal({
   onClose: () => void;
   onToast: (toast: Omit<ToastMessage, "id">) => void;
 }) {
-  const [graphics, setGraphics] = useState<Pcsx2Graphics | null>(null);
+  const [settings, setSettings] = useState<Pcsx2Settings | null>(null);
+  const [original, setOriginal] = useState<Pcsx2Settings | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<"essential" | "advanced">("essential");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!open) return;
     let disposed = false;
     setLoading(true);
-    setGraphics(null);
+    setSettings(null);
+    setOriginal(null);
+    setTab("essential");
+    setQuery("");
     api
-      .pcsx2Graphics()
+      .pcsx2Settings()
       .then((loaded) => {
-        if (!disposed) setGraphics(loaded);
+        if (disposed) return;
+        setSettings(loaded);
+        setOriginal(structuredClone(loaded));
       })
       .catch((error) => {
         if (disposed) return;
         onToast({
           tone: "danger",
-          title: t("Não foi possível ler os gráficos do PCSX2"),
+          title: t("Não foi possível ler as configurações do PCSX2"),
           detail: errorText(error),
         });
         onClose();
@@ -44,95 +90,241 @@ export function Pcsx2GraphicsModal({
     return () => {
       disposed = true;
     };
-    // O modal recarrega só ao abrir; callbacks são estáveis o bastante.
+    // O modal recarrega só ao abrir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const upscale = findEntry(settings, SECTION, UPSCALE);
+
+  const changes = useMemo<Pcsx2Change[]>(() => {
+    if (!settings || !original) return [];
+    const list: Pcsx2Change[] = [];
+    for (const section of settings.sections) {
+      const previous = original.sections.find((item) => item.name === section.name);
+      for (const entry of section.entries) {
+        const before = previous?.entries.find((item) => item.key === entry.key);
+        if (!before || before.value !== entry.value) {
+          list.push({ section: section.name, key: entry.key, value: entry.value });
+        }
+      }
+    }
+    return list;
+  }, [settings, original]);
+
+  const filtered = useMemo(() => {
+    if (!settings) return [];
+    const needle = query.trim().toLowerCase();
+    if (!needle) return settings.sections;
+    return settings.sections
+      .map((section) => {
+        if (section.name.toLowerCase().includes(needle)) return section;
+        return {
+          ...section,
+          entries: section.entries.filter((entry) =>
+            entry.key.toLowerCase().includes(needle),
+          ),
+        };
+      })
+      .filter((section) => section.entries.length > 0);
+  }, [settings, query]);
+
+  const sparseChange = useCallback(
+    (section: string, entry: Pcsx2Entry) => {
+      const before = original?.sections
+        .find((item) => item.name === section)
+        ?.entries.find((item) => item.key === entry.key);
+      return Boolean(before && before.value !== entry.value);
+    },
+    [original],
+  );
+
+  const setScale = (scale: number) => {
+    if (!settings) return;
+    setSettings(withValue(settings, SECTION, UPSCALE, String(scale)));
+  };
+
+  const setEntry = (section: Pcsx2Section, entry: Pcsx2Entry, value: string) => {
+    if (!settings) return;
+    setSettings(withValue(settings, section.name, entry.key, value));
+  };
+
   const save = useCallback(async () => {
-    if (!graphics) return;
+    if (!settings || changes.length === 0) return;
     setSaving(true);
     try {
-      const saved = await api.savePcsx2Graphics(graphics.upscaleMultiplier);
-      setGraphics(saved);
+      const saved = await api.savePcsx2Settings(changes);
+      setSettings(saved);
+      setOriginal(structuredClone(saved));
       onToast({
         tone: "success",
-        title: t("Gráficos do PCSX2 salvos"),
+        title: t("Configurações do PCSX2 salvas"),
         detail: t("Reinicie o PCSX2 para ver a mudança."),
       });
-      onClose();
     } catch (error) {
       onToast({
         tone: "danger",
-        title: t("Não foi possível salvar os gráficos do PCSX2"),
+        title: t("Não foi possível salvar as configurações do PCSX2"),
         detail: errorText(error),
       });
     } finally {
       setSaving(false);
     }
-  }, [graphics, onClose, onToast]);
+  }, [changes, onToast, settings]);
 
   if (!open) return null;
+
+  const running = Boolean(settings?.running);
 
   return (
     <div
       className="modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={t("Gráficos do PCSX2")}
+      aria-label={t("Configurações do PCSX2")}
     >
       <div
         className="modal-overlay__scrim"
         onClick={saving ? undefined : onClose}
         aria-hidden="true"
       />
-      <div className="modal-panel pcsx2-graphics">
+      <div className="modal-panel pcsx2-settings">
         <header className="modal-head">
-          <h2 className="modal-title">{t("Gráficos do PCSX2")}</h2>
-          <p className="modal-message">{t("Resolução interna (upscaling)")}</p>
+          <h2 className="modal-title">{t("Configurações do PCSX2")}</h2>
+          <p className="modal-message">
+            {t("Edita o PCSX2.ini inteiro. Reinicie o PCSX2 para valer.")}
+          </p>
         </header>
 
-        {loading && <p className="modal-hint">{t("Carregando gráficos…")}</p>}
+        {loading && <p className="modal-hint">{t("Carregando configurações…")}</p>}
 
-        {!loading && graphics && (
+        {!loading && settings && (
           <>
-            {graphics.running && (
+            {running && (
               <p className="notice notice--warning" role="status">
-                {t("Feche o PCSX2 para alterar os gráficos.")}
+                {t("Feche o PCSX2 para salvar as configurações.")}
               </p>
             )}
-            <div
-              className="pcsx2-scale"
-              role="group"
-              aria-label={t("Resolução interna (upscaling)")}
-            >
-              {SCALES.map((scale) => (
-                <button
-                  key={scale}
-                  type="button"
-                  className={`chip chip--button ${
-                    graphics.upscaleMultiplier === scale ? "chip--active" : ""
-                  }`}
-                  data-focusable
-                  aria-pressed={graphics.upscaleMultiplier === scale}
-                  onClick={() => setGraphics({ ...graphics, upscaleMultiplier: scale })}
-                >
-                  {scale}x{scale === 1 ? ` (${t("Nativo")})` : ""}
-                </button>
-              ))}
+
+            <div className="pcsx2-tabs" role="tablist" aria-label={t("Seções do PCSX2")}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "essential"}
+                className={`chip chip--button ${tab === "essential" ? "chip--active" : ""}`}
+                data-focusable
+                onClick={() => setTab("essential")}
+              >
+                {t("Essencial")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "advanced"}
+                className={`chip chip--button ${tab === "advanced" ? "chip--active" : ""}`}
+                data-focusable
+                onClick={() => setTab("advanced")}
+              >
+                {t("Avançado (todas as chaves)")}
+              </button>
             </div>
-            <p className="modal-hint">
-              {t("Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.")}{" "}
-              {t("3x–4x costuma dar um bom ganho de imagem.")}
-            </p>
-            <p className="modal-hint">{t("A mudança vale para todos os jogos PCSX2.")}</p>
-            <code className="modal-path">
-              {t("Arquivo: {path}", { path: graphics.path })}
-            </code>
+
+            {tab === "essential" ? (
+              <>
+                <p className="pcsx2-label">{t("Resolução interna (upscaling)")}</p>
+                <div
+                  className="pcsx2-scale"
+                  role="group"
+                  aria-label={t("Resolução interna (upscaling)")}
+                >
+                  {SCALES.map((scale) => (
+                    <button
+                      key={scale}
+                      type="button"
+                      className={`chip chip--button ${
+                        upscale?.value === String(scale) ? "chip--active" : ""
+                      }`}
+                      data-focusable
+                      aria-pressed={upscale?.value === String(scale)}
+                      onClick={() => setScale(scale)}
+                    >
+                      {scale}x{scale === 1 ? ` (${t("Nativo")})` : ""}
+                    </button>
+                  ))}
+                </div>
+                <p className="modal-hint">
+                  {t("Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.")}{" "}
+                  {t("3x–4x costuma dar um bom ganho de imagem.")}
+                </p>
+                <p className="modal-hint">{t("A mudança vale para todos os jogos PCSX2.")}</p>
+              </>
+            ) : (
+              <>
+                <input
+                  className="pcsx2-search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t("Buscar chave ou seção…")}
+                  aria-label={t("Buscar chave ou seção…")}
+                  spellCheck={false}
+                  data-focusable
+                />
+                <p className="modal-hint">
+                  {t("As chaves mantêm o nome real do PCSX2.ini. Valor inválido pode quebrar o emulador; o backup permite voltar.")}
+                </p>
+                <div className="pcsx2-sections" data-scroll-root>
+                  {filtered.map((section) => (
+                    <details
+                      className="pcsx2-section"
+                      key={section.name}
+                      open={query.trim().length > 0 ? true : undefined}
+                    >
+                      <summary>
+                        {section.name}
+                        <span>{section.entries.length}</span>
+                      </summary>
+                      <div className="pcsx2-entries">
+                        {section.entries.map((entry) => (
+                          <label
+                            className={`pcsx2-entry ${
+                              sparseChange(section.name, entry) ? "is-dirty" : ""
+                            }`}
+                            key={`${section.name}.${entry.key}`}
+                          >
+                            <code>{entry.key}</code>
+                            <input
+                              value={entry.value}
+                              onChange={(event) =>
+                                setEntry(section, entry, event.target.value)
+                              }
+                              aria-label={`${section.name}.${entry.key}`}
+                              spellCheck={false}
+                              data-focusable
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                  {filtered.length === 0 && (
+                    <p className="modal-hint">{t("Nenhuma chave encontrada.")}</p>
+                  )}
+                </div>
+              </>
+            )}
+
+            <code className="modal-path">{t("Arquivo: {path}", { path: settings.path })}</code>
+            {changes.length > 0 && (
+              <p className="modal-hint">
+                {t("{count} alteração(ões) pendente(s)", { count: changes.length })}
+              </p>
+            )}
           </>
         )}
 
-        {!loading && !graphics && (
-          <p className="modal-hint">{t("Não foi possível ler os gráficos do PCSX2")}</p>
+        {!loading && !settings && (
+          <p className="modal-hint">
+            {t("Não foi possível ler as configurações do PCSX2")}
+          </p>
         )}
 
         <div className="modal-actions">
@@ -150,10 +342,12 @@ export function Pcsx2GraphicsModal({
             type="button"
             className="btn btn--primary"
             data-focusable
-            disabled={!graphics || graphics.running || saving || loading}
+            disabled={
+              !settings || running || saving || loading || changes.length === 0
+            }
             onClick={() => void save()}
           >
-            {saving ? t("Salvando…") : t("Aplicar upscaling")}
+            {saving ? t("Salvando…") : t("Salvar configurações")}
           </button>
         </div>
       </div>

@@ -372,9 +372,9 @@ export const SettingsScreen = forwardRef<
               data-focusable
               onClick={() => setPcsx2Open(true)}
             >
-              {t("Abrir gráficos do PCSX2")}
+              {t("Abrir configurações do PCSX2")}
             </button>
-            <p>{t("Upscaling e resolução interna ficam no PCSX2.ini.")}</p>
+            <p>{t("Inclui upscaling e todas as chaves do PCSX2.ini.")}</p>
           </div>
         )}
         {!schema && !schemaError && (

@@ -30,7 +30,9 @@ import type {
   LaunchResponse,
   LutrisSearchResult,
   NewGameInput,
-  Pcsx2Graphics,
+  Pcsx2Change,
+  Pcsx2Section,
+  Pcsx2Settings,
   PlaytimePreview,
   PlaytimeSyncResult,
   Preflight,
@@ -305,15 +307,47 @@ const demoPendingPlaytime = new Map<number, { ms: number; lastEndedAt: number }>
   [demoGames[2]?.id ?? 3, { ms: 45 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 3 * 86_400 }],
 ]);
 
-let demoPcsx2Multiplier = 1;
+const demoPcsx2Sections: Pcsx2Section[] = [
+  {
+    name: "EmuCore/GS",
+    entries: [
+      { key: "Renderer", value: "-1" },
+      { key: "upscale_multiplier", value: "1" },
+      { key: "deinterlace_mode", value: "0" },
+      { key: "CASMode", value: "0" },
+      { key: "ShadeBoost", value: "false" },
+    ],
+  },
+  {
+    name: "EmuCore",
+    entries: [
+      { key: "EnableSpeedhacks", value: "true" },
+      { key: "EnableGameFixes", value: "false" },
+    ],
+  },
+  {
+    name: "Pad1",
+    entries: [
+      { key: "Cross", value: "1" },
+      { key: "Circle", value: "2" },
+    ],
+  },
+];
 
-function demoPcsx2Graphics(): Pcsx2Graphics {
+function demoPcsx2Settings(): Pcsx2Settings {
   return {
     path: "~/.config/PCSX2/inis/PCSX2.ini",
-    exists: true,
     running: false,
-    upscaleMultiplier: demoPcsx2Multiplier,
+    sections: structuredClone(demoPcsx2Sections),
   };
+}
+
+function demoSavePcsx2Settings(changes: Pcsx2Change[]): void {
+  for (const change of changes) {
+    const section = demoPcsx2Sections.find((item) => item.name === change.section);
+    const entry = section?.entries.find((item) => item.key === change.key);
+    if (entry) entry.value = change.value;
+  }
 }
 
 function demoPlaytimePreview(): PlaytimePreview[] {
@@ -675,21 +709,21 @@ export const api = {
     return invoke<PlaytimeSyncResult>("sync_playtime");
   },
 
-  async pcsx2Graphics(): Promise<Pcsx2Graphics> {
+  async pcsx2Settings(): Promise<Pcsx2Settings> {
     if (isDemo) {
       await wait(120);
-      return demoPcsx2Graphics();
+      return demoPcsx2Settings();
     }
-    return invoke<Pcsx2Graphics>("get_pcsx2_graphics");
+    return invoke<Pcsx2Settings>("get_pcsx2_settings");
   },
 
-  async savePcsx2Graphics(upscaleMultiplier: number): Promise<Pcsx2Graphics> {
+  async savePcsx2Settings(changes: Pcsx2Change[]): Promise<Pcsx2Settings> {
     if (isDemo) {
       await wait(200);
-      demoPcsx2Multiplier = upscaleMultiplier;
-      return demoPcsx2Graphics();
+      demoSavePcsx2Settings(changes);
+      return demoPcsx2Settings();
     }
-    return invoke<Pcsx2Graphics>("save_pcsx2_graphics", { upscaleMultiplier });
+    return invoke<Pcsx2Settings>("save_pcsx2_settings", { changes });
   },
 
   async configSchema(force = false): Promise<SchemaResponse> {

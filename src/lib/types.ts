@@ -226,12 +226,30 @@ export interface PlaytimePreview {
   lastEndedAt: number | null;
 }
 
-/** Configuração gráfica do PCSX2 (PCSX2.ini). */
-export interface Pcsx2Graphics {
+/** Entrada do PCSX2.ini. */
+export interface Pcsx2Entry {
+  key: string;
+  value: string;
+}
+
+/** Seção do PCSX2.ini. */
+export interface Pcsx2Section {
+  name: string;
+  entries: Pcsx2Entry[];
+}
+
+/** PCSX2.ini completo, em seções. */
+export interface Pcsx2Settings {
   path: string;
-  exists: boolean;
   running: boolean;
-  upscaleMultiplier: number;
+  sections: Pcsx2Section[];
+}
+
+/** Alteração de uma chave do PCSX2.ini. */
+export interface Pcsx2Change {
+  section: string;
+  key: string;
+  value: string;
 }
 
 /** Resultado do sync de playtime. */

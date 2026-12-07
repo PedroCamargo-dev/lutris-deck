@@ -820,7 +820,7 @@ export function RunnersScreen({
                           data-focusable
                           onClick={() => setPcsx2Open(true)}
                         >
-                          {t("Gráficos")}
+                          {t("PCSX2.ini")}
                         </button>
                       )}
                       <button
