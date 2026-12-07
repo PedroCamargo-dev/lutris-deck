@@ -302,6 +302,8 @@ function demoAddRomGame(input: RomManualInput): Game {
   return created;
 }
 
+const demoSyncedPlaytime = new Map<number, number>();
+
 const demoPendingPlaytime = new Map<number, { ms: number; lastEndedAt: number }>([
   [demoGames[0]?.id ?? 1, { ms: 2 * 3_600_000 + 15 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 86_400 }],
   [demoGames[2]?.id ?? 3, { ms: 45 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 3 * 86_400 }],
@@ -375,6 +377,7 @@ function demoSyncPlaytime(): PlaytimeSyncResult {
     const game = demoGames.find((item) => item.id === gameId);
     if (!game) continue;
     game.playtimeSeconds += pending.ms / 1000;
+    demoSyncedPlaytime.set(gameId, (demoSyncedPlaytime.get(gameId) ?? 0) + pending.ms);
     games += 1;
     sessions += 1;
     addedMs += pending.ms;
@@ -679,14 +682,13 @@ export const api = {
 
   async sessionStats(gameId: number): Promise<SessionStats> {
     if (isDemo) {
-      const game = demoGames.find((item) => item.id === gameId);
       const pending = demoPendingPlaytime.get(gameId)?.ms ?? 0;
-      const totalMs = (game?.playtimeSeconds ?? 0) * 1000;
+      const synced = demoSyncedPlaytime.get(gameId) ?? 0;
       return {
-        totalMs: totalMs + pending,
-        count: pending > 0 ? 1 : 0,
+        totalMs: synced + pending,
+        count: synced + pending > 0 ? 1 : 0,
         last: null,
-        syncedMs: totalMs,
+        syncedMs: synced,
         pendingMs: pending,
       };
     }

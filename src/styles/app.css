@@ -2561,6 +2561,7 @@
 }
 
 .game-page__section {
+  align-self: start;
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: var(--radius);

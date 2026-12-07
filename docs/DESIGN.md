@@ -111,8 +111,11 @@ os botões físicos. `×` e `→` de texto não são usados como ícone; remover
   opções empilham texto/controle.
 - **Tela do jogo:** banner como luz ambiente desfocada da capa (banner largo
   de verdade entra nítido), capa nítida à esquerda, título e ações; abaixo,
-  “Tempo jogado” (Lutris + Deck) e “Ações” (pasta, capa, configurar,
-  desinstalar no Lutris). A é o botão Jogar; B volta.
+  “Tempo jogado” (só Lutris + Deck) e “Ações” (pasta, configurar, desinstalar
+  no Lutris). Sem “Voltar” repetido no card, sem abrir arquivo da capa e sem
+  a nota técnica longa; detalhes já estão no cabeçalho. Os dois cards alinham
+  ao topo e abraçam o conteúdo, sem esticar um até a altura do outro. A é
+  Jogar; B volta.
 - **Busca:** overlay de teclado de sofá, com display da query, acentos, dígitos,
   letras, `&` e ações (espaço/apagar/limpar/concluir). O grid filtra ao vivo,
   ignorando pontuação (`Moss & Machine` casa com “moss machine”); B fecha,

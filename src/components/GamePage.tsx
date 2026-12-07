@@ -14,7 +14,6 @@ import {
   formatLastPlayed,
   formatPlaytime,
   gameMeta,
-  runnerLabel,
   serviceLabel,
 } from "../lib/format";
 import { t } from "../lib/i18n";
@@ -95,6 +94,9 @@ export function GamePage({
               </span>
               {game.favorite && <span className="chip">{t("Favorito")}</span>}
               {service && <span className="chip">{service}</span>}
+              {game.genres.length > 0 && (
+                <span className="chip">{game.genres.slice(0, 2).join(" · ")}</span>
+              )}
             </div>
             <div className="game-page__actions">
               <button
@@ -166,22 +168,6 @@ export function GamePage({
               <dt>{t("Última sessão")}</dt>
               <dd>{formatLastPlayed(stats?.last?.endedAt ?? game.lastPlayed)}</dd>
             </div>
-            <div>
-              <dt>{t("Runner")}</dt>
-              <dd>{runnerLabel(game)}</dd>
-            </div>
-            <div>
-              <dt>{t("Plataforma")}</dt>
-              <dd>{game.platform ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("Ano")}</dt>
-              <dd>{game.year ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>{t("Gêneros")}</dt>
-              <dd>{game.genres.length > 0 ? game.genres.join(", ") : t("Sem gênero")}</dd>
-            </div>
           </dl>
         </section>
 
@@ -206,16 +192,6 @@ export function GamePage({
             >
               <Settings2 size={17} aria-hidden="true" /> {t("Configurar")}
             </button>
-            {game.coverPath && (
-              <button
-                type="button"
-                className="btn btn--ghost"
-                data-focusable
-                onClick={() => onOpenPath(game.coverPath as string)}
-              >
-                <Image size={17} aria-hidden="true" /> {t("Abrir arquivo da capa")}
-              </button>
-            )}
             <button
               type="button"
               className="btn btn--danger"
@@ -224,18 +200,7 @@ export function GamePage({
             >
               <Trash2 size={17} aria-hidden="true" /> {t("Desinstalar no Lutris")}
             </button>
-            <button
-              type="button"
-              className="btn btn--quiet"
-              data-focusable
-              onClick={onBack}
-            >
-              <ArrowLeft size={17} aria-hidden="true" /> {t("Voltar")}
-            </button>
           </div>
-          <p className="game-page__note">
-            {t("“Configurar” edita apenas o arquivo deste jogo. As opções de runner e sistema mostradas ali também são gravadas neste arquivo, sem afetar os outros jogos. “Desinstalar” abre o Lutris para você decidir.")}
-          </p>
         </section>
       </div>
     </div>
