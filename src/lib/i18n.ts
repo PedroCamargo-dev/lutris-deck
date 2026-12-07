@@ -604,6 +604,9 @@ export const ptBR = {
   "Não foi possível salvar os gráficos do PCSX2": "Não foi possível salvar os gráficos do PCSX2",
   "Aplicar upscaling": "Aplicar upscaling",
   "Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.": "Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.",
+  "Carregando gráficos…": "Carregando gráficos…",
+  "Abrir gráficos do PCSX2": "Abrir gráficos do PCSX2",
+  "Upscaling e resolução interna ficam no PCSX2.ini.": "Upscaling e resolução interna ficam no PCSX2.ini.",
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -1206,6 +1209,9 @@ export const enUS: Record<MessageKey, string> = {
   "Não foi possível salvar os gráficos do PCSX2": "Could not save PCSX2 graphics",
   "Aplicar upscaling": "Apply upscaling",
   "Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.": "Increasing internal resolution improves the image but costs more GPU.",
+  "Carregando gráficos…": "Loading graphics…",
+  "Abrir gráficos do PCSX2": "Open PCSX2 graphics",
+  "Upscaling e resolução interna ficam no PCSX2.ini.": "Upscaling and internal resolution live in PCSX2.ini.",
 };
 
 let current: Language = "pt-BR";

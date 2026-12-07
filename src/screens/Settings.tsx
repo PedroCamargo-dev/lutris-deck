@@ -17,6 +17,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { ConfigPane } from "../components/settings/ConfigPane";
 import type { ConfigPaneHandle } from "../components/settings/ConfigPane";
 import { DeckPane } from "../components/settings/DeckPane";
+import { Pcsx2GraphicsModal } from "../components/settings/Pcsx2GraphicsModal";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
 import { SettingsTabs } from "../components/settings/SettingsTabs";
 import { api } from "../lib/api";
@@ -87,6 +88,7 @@ export const SettingsScreen = forwardRef<
   const [schemaReloadOpen, setSchemaReloadOpen] = useState(false);
   const [schemaReloading, setSchemaReloading] = useState(false);
   const [schemaEpoch, setSchemaEpoch] = useState(0);
+  const [pcsx2Open, setPcsx2Open] = useState(false);
 
   const paneRefs = useRef(new Map<string, ConfigPaneHandle>());
   const viewsRef = useRef(new Map<string, ConfigView>());
@@ -361,6 +363,20 @@ export const SettingsScreen = forwardRef<
       />
       <SettingsTabs tabs={tabs} active={tab} onChange={setTab} trail={runnerTrail} />
       <div className="settings__body" data-scroll-root>
+        {((gameRunner === "pcsx2" && tab === "runner") ||
+          (!game && tab === "runner" && selectedRunner === "pcsx2")) && (
+          <div className="settings__pcsx2-shortcut">
+            <button
+              type="button"
+              className="btn btn--primary"
+              data-focusable
+              onClick={() => setPcsx2Open(true)}
+            >
+              {t("Abrir gráficos do PCSX2")}
+            </button>
+            <p>{t("Upscaling e resolução interna ficam no PCSX2.ini.")}</p>
+          </div>
+        )}
         {!schema && !schemaError && (
           <p className="settings__status">{t("Carregando catálogo…")}</p>
         )}
@@ -489,6 +505,12 @@ export const SettingsScreen = forwardRef<
           onCancel={() => setSchemaReloadOpen(false)}
         />
       )}
+
+      <Pcsx2GraphicsModal
+        open={pcsx2Open}
+        onClose={() => setPcsx2Open(false)}
+        onToast={onToast}
+      />
 
       {discardOpen && (
         <ConfirmModal

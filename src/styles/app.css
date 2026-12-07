@@ -4568,6 +4568,24 @@
   gap: 8px;
 }
 
+.settings__pcsx2-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(var(--text-rgb), 0.03);
+}
+
+.settings__pcsx2-shortcut p {
+  margin: 0;
+  color: var(--paper-mute);
+  font-size: 13px;
+}
+
 .pcsx2-graphics {
   max-width: min(560px, 92vw);
 }

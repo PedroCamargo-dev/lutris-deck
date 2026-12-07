@@ -315,7 +315,7 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 
 ### 7.6 — Gráficos do PCSX2 (concluído em 2026-12-07; 0.11.0)
 
-- [x] Painel **PCSX2 → Gráficos** na tela de runners.
+- [x] Painel **PCSX2 → Gráficos** na tela de runners e na aba PCSX2 do jogo.
 - [x] Upscaling 1x–6x em `[EmuCore/GS] upscale_multiplier` do `PCSX2.ini`.
 - [x] Backup `0600`, escrita atômica, rollback e bloqueio com o PCSX2 aberto;
       demais chaves/comentários preservados.

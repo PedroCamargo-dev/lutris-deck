@@ -174,7 +174,7 @@ Em **Sistema → Lutris → Gerenciar runners**:
 | Instalar | Confere espaço, baixa o `.tar.xz` com progresso e cancelamento, extrai e publica a pasta de forma atômica. |
 | Remover | Exige Lutris fechado, manda a pasta para a lixeira XDG e nunca apaga em definitivo. |
 | Emuladores | PCSX2, PPSSPP, RPCS3 e ShadPS4 aparecem com **Configurar**, que abre o editor de runner do Deck, e **Abrir no Lutris** para instalar/atualizar. |
-| PCSX2 · Gráficos | **Upscaling 1x–6x** escrito no `PCSX2.ini`, com backup `0600`, escrita atômica e rollback. Exige o PCSX2 fechado. |
+| PCSX2 · Gráficos | **Upscaling 1x–6x** escrito no `PCSX2.ini`, com backup `0600`, escrita atômica e rollback. Exige o PCSX2 fechado. Também aparece na aba **PCSX2** ao configurar um jogo. |
 
 A verificação aceita os três layouts reais do Wine/Proton (`bin/wine`,
 `dist/bin/wine` e `files/bin/wine`). O lutris.net não publica checksum: o Deck
