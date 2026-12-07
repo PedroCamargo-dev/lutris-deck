@@ -23,7 +23,7 @@ export interface GridHandle {
 
 const GAP = 20;
 const MIN_CARD = 190;
-const CARD_RATIO = 1.55;
+const CARD_BODY = 74;
 
 export const CoverGrid = forwardRef<
   GridHandle,
@@ -51,7 +51,7 @@ export const CoverGrid = forwardRef<
     140,
     Math.floor((size.width - GAP * (columns - 1)) / columns),
   );
-  const cardHeight = Math.round(cardWidth * CARD_RATIO);
+  const cardHeight = Math.round((cardWidth * 4) / 3) + CARD_BODY;
   const rowHeight = cardHeight + GAP;
   const rowCount = Math.ceil(games.length / columns);
   const visibleRows = Math.max(1, Math.ceil(size.height / rowHeight));

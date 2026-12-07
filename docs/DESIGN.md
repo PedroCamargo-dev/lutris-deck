@@ -88,9 +88,10 @@ capas frias sem competir com elas.
 - **Home:** hero + fileiras horizontais. O hero é a peça; as fileiras são o
   corredor.
 - **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
-  rola por conta própria; o cabeçalho fica. O título do card tem **até duas
-  linhas** com altura reservada; nomes muito longos usam reticências e o nome
-  completo fica no tooltip.
+  rola por conta própria; o cabeçalho fica. O card preserva a **capa 3:4**
+  inteira; o título tem **até duas linhas** com altura reservada. Nomes muito
+  longos usam reticências (o nome completo continua no `aria-label` e nas telas
+  de detalhe), sem tooltip nativo sobre a arte.
 - **Sistema:** grid de seções com fatos e paths; botões de recarregar/abrir.
 - **Ajustes:** cabeçalho com caminho e ações, abas (Sistema/Runners/Deck ou
   Jogo/Runner/Sistema), lista de opções com origem e o SaveBar sticky. O corpo
