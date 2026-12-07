@@ -54,7 +54,8 @@ por runner e por jogo) com diff, backup, journal e undo.
   (ImageMagick quando disponível), backup da capa anterior e cache-busting por
   versão.
 - **Capas do IGDB** com Client ID/Secret da Twitch salvos em `0600`, token
-  cacheado e backup da capa anterior.
+  cacheado e backup da capa anterior. No painel **Sobre**, clicar numa imagem
+  baixa a arte escolhida como banner do palco (backup do banner anterior).
 - **Tempo jogado** mostra o valor do Lutris e o total das sessões lançadas pelo
   Deck (`sessions.jsonl`).
 - **Runners** (Marco 4): versões de Wine/Proton do lutris.net com tamanho, uso

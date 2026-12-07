@@ -717,6 +717,36 @@ async fn get_igdb_details(
 }
 
 #[tauri::command]
+async fn fetch_igdb_banner(
+    state: State<'_, AppState>,
+    id: i64,
+    url: Option<String>,
+) -> Result<Game> {
+    let paths = state.paths.lock().unwrap().clone();
+    let game = Library::open(paths.clone())?.game(id)?;
+    let backup_dir = LutrisPaths::deck_data_dir().join("backups/banners");
+    let paths_for_thread = paths.clone();
+    let slug = game.slug.clone();
+    let name = game.name.clone();
+    let year = game.year;
+    tauri::async_runtime::spawn_blocking(move || {
+        let cache = LutrisPaths::deck_cache_dir();
+        lutris_core::igdb::fetch_banner(
+            &paths_for_thread,
+            &cache,
+            &slug,
+            &name,
+            year,
+            url.as_deref(),
+            &backup_dir,
+        )
+    })
+    .await
+    .map_err(|error| LutrisError::Process(format!("tarefa do IGDB falhou: {error}")))??;
+    Library::open(paths)?.game(id)
+}
+
+#[tauri::command]
 async fn fetch_igdb_cover(state: State<'_, AppState>, id: i64) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
     let game = Library::open(paths.clone())?.game(id)?;
@@ -1577,6 +1607,7 @@ pub fn run() {
             igdb_status,
             get_igdb_details,
             save_igdb_credentials,
+            fetch_igdb_banner,
             fetch_igdb_cover,
             launch_game,
             stop_game,

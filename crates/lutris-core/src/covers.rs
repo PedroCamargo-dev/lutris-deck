@@ -21,6 +21,37 @@ pub fn set_cover(
     source: &Path,
     backup_dir: &Path,
 ) -> Result<PathBuf> {
+    let coverart = paths
+        .coverart_dir
+        .clone()
+        .ok_or_else(|| LutrisError::Config("pasta coverart do Lutris não encontrada".into()))?;
+    replace_image(&coverart, slug, source, backup_dir, "800x1067")
+}
+
+/// Troca o banner de um jogo com backup da anterior e escrita atômica.
+///
+/// O Lutris lê `<banners>/<slug>.jpg`; convertemos para JPEG 1920x1080 para o
+/// palco da Biblioteca. O banner antigo vai para `backup_dir` antes da escrita.
+pub fn set_banner(
+    paths: &LutrisPaths,
+    slug: &str,
+    source: &Path,
+    backup_dir: &Path,
+) -> Result<PathBuf> {
+    let banners = paths
+        .banners_dir
+        .clone()
+        .ok_or_else(|| LutrisError::Config("pasta banners do Lutris não encontrada".into()))?;
+    replace_image(&banners, slug, source, backup_dir, "1920x1080")
+}
+
+fn replace_image(
+    dir: &Path,
+    slug: &str,
+    source: &Path,
+    backup_dir: &Path,
+    size: &str,
+) -> Result<PathBuf> {
     if !source.is_file() {
         return Err(LutrisError::InvalidPath(source.display().to_string()));
     }
@@ -40,31 +71,28 @@ pub fn set_cover(
         ));
     }
 
-    let coverart = paths
-        .coverart_dir
-        .clone()
-        .ok_or_else(|| LutrisError::Config("pasta coverart do Lutris não encontrada".into()))?;
-    std::fs::create_dir_all(&coverart)?;
+    std::fs::create_dir_all(dir)?;
     std::fs::create_dir_all(backup_dir)?;
 
     let stamp = Utc::now().format("%Y%m%d-%H%M%S%.3f");
-    backup_existing(&coverart, slug, backup_dir, &stamp.to_string())?;
+    backup_existing(dir, slug, backup_dir, &stamp.to_string())?;
 
-    let target = coverart.join(format!("{slug}.jpg"));
-    let temp = coverart.join(format!(
+    let target = dir.join(format!("{slug}.jpg"));
+    let temp = dir.join(format!(
         ".{slug}-{}-{}.tmp.jpg",
         std::process::id(),
         Utc::now().timestamp_nanos_opt().unwrap_or_default()
     ));
 
-    let converted = try_magick(source, &temp);
+    let converted = try_magick(source, &temp, size);
     if !converted {
         if extension == "jpg" || extension == "jpeg" {
             std::fs::copy(source, &temp)?;
         } else {
             let _ = std::fs::remove_file(&temp);
             return Err(LutrisError::Config(
-                "ImageMagick (magick) não está disponível para converter esta imagem para JPEG".into(),
+                "ImageMagick (magick) não está disponível para converter esta imagem para JPEG"
+                    .into(),
             ));
         }
     }
@@ -74,17 +102,12 @@ pub fn set_cover(
         return Err(error.into());
     }
 
-    remove_other_cover_formats(&coverart, slug);
+    remove_other_formats(dir, slug);
     Ok(target)
 }
 
-fn backup_existing(
-    coverart: &Path,
-    slug: &str,
-    backup_dir: &Path,
-    stamp: &str,
-) -> Result<()> {
-    let Ok(entries) = std::fs::read_dir(coverart) else {
+fn backup_existing(dir: &Path, slug: &str, backup_dir: &Path, stamp: &str) -> Result<()> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
         return Ok(());
     };
     for entry in entries.flatten() {
@@ -109,8 +132,8 @@ fn backup_existing(
     Ok(())
 }
 
-fn remove_other_cover_formats(coverart: &Path, slug: &str) {
-    let Ok(entries) = std::fs::read_dir(coverart) else {
+fn remove_other_formats(dir: &Path, slug: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
@@ -127,21 +150,19 @@ fn remove_other_cover_formats(coverart: &Path, slug: &str) {
     }
 }
 
-fn try_magick(source: &Path, target: &Path) -> bool {
+fn try_magick(source: &Path, target: &Path, size: &str) -> bool {
     let mut command = Command::new("magick");
     command
         .arg(source)
-        .args([
-            "-auto-orient",
-            "-resize",
-            "800x1067^",
-            "-gravity",
-            "center",
-            "-extent",
-            "800x1067",
-            "-quality",
-            "90",
-        ])
+        .arg("-auto-orient")
+        .arg("-resize")
+        .arg(format!("{size}^"))
+        .arg("-gravity")
+        .arg("center")
+        .arg("-extent")
+        .arg(size)
+        .arg("-quality")
+        .arg("90")
         .arg(target);
     crate::env::apply(&mut command);
     command

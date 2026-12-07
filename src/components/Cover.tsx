@@ -91,12 +91,14 @@ export function Cover({
   className,
   alt = "",
   eager = false,
+  onNaturalSize,
 }: {
   path: string | null | undefined;
   version?: number;
   className?: string;
   alt?: string;
   eager?: boolean;
+  onNaturalSize?: (width: number, height: number) => void;
 }) {
   const key = path ? cacheKey(path, version) : null;
   const [src, setSrc] = useState<string | null>(() => (key ? cacheGet(key) : null));
@@ -158,6 +160,12 @@ export function Cover({
       className={className}
       loading={eager ? "eager" : "lazy"}
       draggable={false}
+      onLoad={(event) =>
+        onNaturalSize?.(
+          event.currentTarget.naturalWidth,
+          event.currentTarget.naturalHeight,
+        )
+      }
       onError={() => setSrc(null)}
     />
   );

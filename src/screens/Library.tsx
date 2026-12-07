@@ -412,6 +412,8 @@ export function Library({
               onPlay={onPlay}
               onDetails={onOpenGame}
               onOpenLutris={onOpenLutris}
+              onRefreshLibrary={onRefreshLibrary}
+              onToast={onToast}
             />
           )}
         </>

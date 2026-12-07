@@ -342,6 +342,16 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Gate `cargo test` (core/Tauri), `pnpm build` e `pnpm check:i18n`.
 - [x] Nenhuma escrita nova no `pga.db`; imagens IGDB não vão para o disco.
 
+### 7.8 — Arte do palco (concluído em 2026-12-07; 0.13.1)
+
+- [x] Banner local com menos de 960px de largura não é ampliado; o palco usa a
+      capa ambiente desfocada.
+- [x] Imagens do IGDB no painel **Sobre** viram ações: clique baixa a arte
+      escolhida e a salva como banner do Lutris (backup, JPEG 1920x1080).
+- [x] Comando `fetch_igdb_banner(id, url?)`, com validação de
+      `images.igdb.com`; a arte aplicada aparece na hora.
+- [x] Sem download automático e sem escrita no `pga.db`.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.

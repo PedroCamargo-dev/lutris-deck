@@ -79,8 +79,9 @@ paleta clara/azul.
   **Filtros** com contagem ativa, abrindo um painel/modal com os mesmos
   controles atuais. Instalados/Favoritos podem ficar como chips na toolbar.
 - **Não há download automático de arte IGDB para o palco.** O palco é local
-  (Lutris/cache); IGDB entra só no painel lateral e na ação manual existente
-  “Baixar capa do IGDB” em Detalhes.
+  (Lutris/cache); IGDB entra no painel lateral e em ações manuais: “Baixar
+  capa do IGDB” em Detalhes e clicar numa imagem do painel para baixá-la como
+  banner do Lutris (com backup).
 
 ## Prateleira
 
@@ -139,8 +140,12 @@ paleta clara/azul.
   Sem credenciais/erro: fallback local e “IGDB indisponível”; sem match:
   fallback local e “Sem detalhes do IGDB para este jogo”. A Biblioteca nunca
   falha por causa do IGDB.
-- **Imagens do painel são informativas, não clicáveis na v1.** Não entram no
-  grafo de foco e não abrem lightbox; isso evita um modal novo no controle.
+- **As imagens do painel são ações manuais.** Clicar baixa a imagem escolhida
+  (artwork ou screenshot do IGDB) e a grava como banner do Lutris, com backup
+  e JPEG 1920x1080; nada é baixado sem clique. Não há lightbox.
+- **Banner minúsculo não vira fundo.** Se o banner local tiver menos de 960px
+  de largura, o palco usa a capa ambiente (desfocada) em vez de ampliar uma
+  imagem 184x69 e mostrar pixelização.
 - Demo: metadados sintéticos para o preview; sem rede e sem imagens remotas.
 - O Client Secret do IGDB continua pendente de rotação; se o token falhar, o
   painel cai no fallback local como qualquer erro.

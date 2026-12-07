@@ -907,6 +907,15 @@ export const api = {
     return invoke<IgdbDetails>("get_igdb_details", { id });
   },
 
+  async fetchIgdbBanner(id: number, url?: string): Promise<Game> {
+    if (isDemo) {
+      throw new Error(
+        "Modo demonstração: o IGDB só funciona na janela nativa “Lutris Deck”.",
+      );
+    }
+    return invoke<Game>("fetch_igdb_banner", { id, url: url ?? null });
+  },
+
   async fetchIgdbCover(id: number): Promise<Game> {
     if (isDemo) {
       throw new Error(

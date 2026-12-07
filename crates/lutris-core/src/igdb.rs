@@ -566,17 +566,7 @@ pub fn fetch_cover(
         )
     })?;
     let url = find_cover(&credentials, name, year)?;
-    let response = ureq::get(&url).call().map_err(|error| {
-        LutrisError::Config(format!("não foi possível baixar a capa do IGDB: {error}"))
-    })?;
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .read_to_end(&mut bytes)
-        .map_err(|error| LutrisError::Config(format!("falha ao ler a imagem do IGDB: {error}")))?;
-    if bytes.len() > 25 * 1024 * 1024 {
-        return Err(LutrisError::Config("capa do IGDB maior que 25 MB".into()));
-    }
+    let bytes = download_image(&url, "a capa")?;
 
     let temp = std::env::temp_dir().join(format!(
         "lutris-deck-igdb-{}-{}.jpg",
@@ -587,6 +577,77 @@ pub fn fetch_cover(
     let result = covers::set_cover(paths, slug, &temp, backup_dir);
     let _ = std::fs::remove_file(&temp);
     result
+}
+
+/// Baixa uma arte larga do IGDB (artwork ou screenshot) e a salva como banner
+/// do Lutris, com backup do banner anterior.
+pub fn fetch_banner(
+    paths: &LutrisPaths,
+    cache_dir: &Path,
+    slug: &str,
+    name: &str,
+    year: Option<i64>,
+    source_url: Option<&str>,
+    backup_dir: &Path,
+) -> Result<PathBuf> {
+    let url = match source_url {
+        Some(url) => {
+            if !url.starts_with("https://images.igdb.com/igdb/image/upload/") {
+                return Err(LutrisError::Config("URL de arte do IGDB inválida.".into()));
+            }
+            url.to_string()
+        }
+        None => {
+            let details = details(name, year, slug, cache_dir);
+            match details.state {
+                IgdbDetailsState::Unavailable => {
+                    return Err(LutrisError::Config(
+                        "O IGDB está indisponível; confira as credenciais em Sistema.".into(),
+                    ));
+                }
+                IgdbDetailsState::NotFound => {
+                    return Err(LutrisError::Config(
+                        "O IGDB não encontrou arte para este jogo.".into(),
+                    ));
+                }
+                IgdbDetailsState::Found => {}
+            }
+            details
+                .artwork
+                .or_else(|| details.screenshots.first().cloned())
+                .ok_or_else(|| LutrisError::Config("O IGDB não tem arte para este jogo.".into()))?
+        }
+    };
+    let bytes = download_image(&url, "a arte")?;
+
+    let temp = std::env::temp_dir().join(format!(
+        "lutris-deck-banner-{}-{}.jpg",
+        std::process::id(),
+        now()
+    ));
+    std::fs::write(&temp, &bytes)?;
+    let result = covers::set_banner(paths, slug, &temp, backup_dir);
+    let _ = std::fs::remove_file(&temp);
+    result
+}
+
+fn download_image(url: &str, subject: &str) -> Result<Vec<u8>> {
+    let response = ureq::get(url).call().map_err(|error| {
+        LutrisError::Config(format!(
+            "não foi possível baixar {subject} do IGDB: {error}"
+        ))
+    })?;
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|error| LutrisError::Config(format!("falha ao ler a imagem do IGDB: {error}")))?;
+    if bytes.len() > 25 * 1024 * 1024 {
+        return Err(LutrisError::Config(format!(
+            "{subject} do IGDB maior que 25 MB"
+        )));
+    }
+    Ok(bytes)
 }
 
 fn normalize_cover_url(url: &str) -> String {

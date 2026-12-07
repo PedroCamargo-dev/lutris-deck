@@ -634,6 +634,13 @@ export const ptBR = {
   "Filtros": "Filtros",
   "Instalados, favoritos, runner, serviço, gênero e ordem.": "Instalados, favoritos, runner, serviço, gênero e ordem.",
   "Mostrar": "Mostrar",
+  "Arte do IGDB aplicada": "Arte do IGDB aplicada",
+  "O banner anterior foi salvo em backup.": "O banner anterior foi salvo em backup.",
+  "Não foi possível baixar a arte do IGDB": "Não foi possível baixar a arte do IGDB",
+  "Usar": "Usar",
+  "Baixando…": "Baixando…",
+  "Usar esta imagem no palco": "Usar esta imagem no palco",
+  "Clique em uma imagem para baixá-la e usá-la no palco.": "Clique em uma imagem para baixá-la e usá-la no palco.",
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -1266,6 +1273,13 @@ export const enUS: Record<MessageKey, string> = {
   "Filtros": "Filters",
   "Instalados, favoritos, runner, serviço, gênero e ordem.": "Installed, favorites, runner, service, genre and order.",
   "Mostrar": "Show",
+  "Arte do IGDB aplicada": "IGDB art applied",
+  "O banner anterior foi salvo em backup.": "The previous banner was backed up.",
+  "Não foi possível baixar a arte do IGDB": "Could not download IGDB art",
+  "Usar": "Use",
+  "Baixando…": "Downloading…",
+  "Usar esta imagem no palco": "Use this image on the stage",
+  "Clique em uma imagem para baixá-la e usá-la no palco.": "Click an image to download it and use it on the stage.",
 };
 
 let current: Language = "pt-BR";
