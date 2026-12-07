@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { moveFocus } from "../lib/focus";
 import { t } from "../lib/i18n";
@@ -26,21 +26,33 @@ export function SearchOverlay({
   const panelRef = useRef<HTMLDivElement>(null);
   const queryRef = useRef(query);
   queryRef.current = query;
+  const [selected, setSelected] = useState(false);
 
   const append = useCallback(
     (value: string) => {
-      const next = queryRef.current + value;
+      const next = selected ? value : queryRef.current + value;
+      setSelected(false);
       queryRef.current = next;
       onChange(next);
     },
-    [onChange],
+    [onChange, selected],
   );
 
   const backspace = useCallback(() => {
+    if (selected) {
+      setSelected(false);
+      queryRef.current = "";
+      onChange("");
+      return;
+    }
     const next = queryRef.current.slice(0, -1);
     queryRef.current = next;
     onChange(next);
-  }, [onChange]);
+  }, [onChange, selected]);
+
+  const selectAll = useCallback(() => {
+    if (queryRef.current) setSelected(true);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -53,6 +65,12 @@ export function SearchOverlay({
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        event.stopPropagation();
+        selectAll();
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const arrows: Record<string, "left" | "right" | "up" | "down"> = {
         ArrowLeft: "left",
@@ -87,7 +105,7 @@ export function SearchOverlay({
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
-  }, [append, backspace, onClose]);
+  }, [append, backspace, onClose, selectAll]);
 
   return (
     <div className="search-overlay" role="dialog" aria-modal="true" aria-label={t("Buscar jogos")}>
@@ -95,10 +113,16 @@ export function SearchOverlay({
       <div className="search-panel" ref={panelRef}>
         <div className="search-display">
           <Search size={20} strokeWidth={1.8} aria-hidden="true" />
-          <span className={`search-display__value ${query ? "" : "is-empty"}`}>
-            {query || t("Digite o nome do jogo")}
+          <span className="search-display__query">
+            <span
+              className={`search-display__value ${query ? "" : "is-empty"} ${
+                selected ? "is-selected" : ""
+              }`}
+            >
+              {query || t("Digite o nome do jogo")}
+            </span>
+            <span className="search-display__caret" aria-hidden="true" />
           </span>
-          <span className="search-display__caret" aria-hidden="true" />
           <span className="search-display__count">
             {resultCount} {resultCount === 1 ? t("jogo") : t("jogos")}
           </span>
@@ -161,6 +185,7 @@ export function SearchOverlay({
             className="search-key search-key--wide"
             data-focusable
             onClick={() => {
+              setSelected(false);
               queryRef.current = "";
               onChange("");
             }}

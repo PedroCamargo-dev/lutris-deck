@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowRight, X } from "lucide-react";
 import type { ConfigChange, Origin } from "../../lib/types";
 import { t } from "../../lib/i18n";
 import { OriginBadge } from "./OriginBadge";
@@ -208,7 +209,9 @@ export function MappingEditor({
                     {row.key || t("(chave vazia)")}
                   </button>
                 )}
-                <span className="mapping-row__arrow" aria-hidden="true">→</span>
+                <span className="mapping-row__arrow" aria-hidden="true">
+                  <ArrowRight size={14} />
+                </span>
                 <button
                   type="button"
                   className="mapping-row__value"
@@ -234,7 +237,7 @@ export function MappingEditor({
                     aria-label={t("Remover {key}", { key: row.key })}
                     onClick={() => removeRow(row.id)}
                   >
-                    ×
+                    <X size={18} aria-hidden="true" />
                   </button>
                 )}
               </div>

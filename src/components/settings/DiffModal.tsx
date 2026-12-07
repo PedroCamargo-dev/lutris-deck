@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { ArrowRight } from "lucide-react";
 import { t } from "../../lib/i18n";
 import type { DiffRow } from "../../lib/settings-draft";
 
@@ -62,7 +63,9 @@ export function DiffModal({
               <span className="diff-row__label">{row.label}</span>
               <span className="diff-row__change">
                 <span className="diff-row__before">{row.before}</span>
-                <span className="diff-row__arrow" aria-hidden="true">→</span>
+                <span className="diff-row__arrow" aria-hidden="true">
+                  <ArrowRight size={14} />
+                </span>
                 <span className="diff-row__after">{row.after}</span>
               </span>
             </div>

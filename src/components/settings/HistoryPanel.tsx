@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { api } from "../../lib/api";
 import { errorText } from "../../lib/errors";
 import { formatValue } from "../../lib/settings-draft";
@@ -223,7 +224,7 @@ export function HistoryPanel({
                             {formatValue(change.before)}
                           </span>
                           <span className="history-change__arrow" aria-hidden="true">
-                            →
+                            <ArrowRight size={14} />
                           </span>
                           <span className="history-change__after">
                             {formatValue(change.after)}

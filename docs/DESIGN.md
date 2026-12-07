@@ -72,6 +72,14 @@ capas frias sem competir com elas.
 - **UI:** Inter Variable, 400–650. Metadados, botões, tabelas, paths.
 - **Mono:** apenas para paths, logs e códigos — não como fantasia “técnica”.
 
+### Ícones
+
+Uma família só: **Lucide**, stroke **1.8**. Tamanhos seguem o contexto (13–20
+em controles, 28–34 em estados), não um tamanho único. Exceções intencionais:
+o mark da marca e os glifos de controle (`Glyph`/D-pad), que precisam desenhar
+os botões físicos. `×` e `→` de texto não são usados como ícone; remover usa
+`X` e diff/histórico usam `ArrowRight`.
+
 ### Movimento
 
 - Entrada do hero: uma vez por montagem, 700 ms, ease-out exponencial.
@@ -107,7 +115,9 @@ capas frias sem competir com elas.
 - **Busca:** overlay de teclado de sofá, com display da query, acentos, dígitos,
   letras, `&` e ações (espaço/apagar/limpar/concluir). O grid filtra ao vivo,
   ignorando pontuação (`Moss & Machine` casa com “moss machine”); B fecha,
-  setas/D-pad navegam. O `ç` aparece uma vez só.
+  setas/D-pad navegam. O `ç` aparece uma vez só. O caret fica **depois do
+  texto** (não no fim da caixa), `Ctrl+A` seleciona a query e o próximo
+  caractere substitui; o X do “Fechar” é alinhado ao texto.
 - **Painel de detalhes:** drawer à direita com scrim; foco protegido, B fecha.
 - **Estados:** splash, vazio, erro, não instalado, carregando, crash.
 

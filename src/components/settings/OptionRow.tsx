@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ConfigEntry } from "../../lib/types";
 import { t } from "../../lib/i18n";
@@ -41,7 +42,7 @@ export function OptionRow({
           aria-label={`Remover override de ${entry.label}`}
           onClick={onRemove}
         >
-          ×
+          <X size={18} aria-hidden="true" />
         </button>
       )}
     </div>

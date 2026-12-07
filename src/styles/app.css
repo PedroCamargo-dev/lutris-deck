@@ -841,6 +841,15 @@
   display: grid;
 }
 
+/* Ícones: uma família, um stroke. O preenchimento do favorito dispensa contorno. */
+.lucide {
+  stroke-width: 1.8;
+}
+
+.game-card__fav .lucide {
+  stroke-width: 0;
+}
+
 /* ─────────────────────────────────────────────────────────────
    Splash / estados
    ───────────────────────────────────────────────────────────── */
@@ -2687,8 +2696,16 @@
   color: var(--paper-mute);
 }
 
-.search-display__value {
+.search-display__query {
+  display: flex;
   flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.search-display__value {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   font-size: clamp(18px, 2vw, 26px);
@@ -2701,6 +2718,12 @@
 .search-display__value.is-empty {
   color: var(--paper-mute);
   font-weight: 450;
+}
+
+.search-display__value.is-selected {
+  border-radius: 4px;
+  background: rgba(var(--accent-rgb), 0.22);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.22);
 }
 
 .search-display__caret {
@@ -2742,6 +2765,10 @@
 }
 
 .search-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   min-height: 46px;
   padding: 0 8px;
   border: 1px solid var(--line);
@@ -3349,6 +3376,9 @@
 }
 
 .diff-row__arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--paper-mute);
 }
 
@@ -3415,6 +3445,9 @@
 
 .mapping-row__arrow {
   grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--paper-mute);
 }
 
@@ -3763,6 +3796,9 @@
 }
 
 .history-change__arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--paper-mute);
 }
 
