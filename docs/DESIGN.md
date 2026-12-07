@@ -92,7 +92,8 @@ os botões físicos. `×` e `→` de texto não são usados como ícone; remover
 ## Layout
 
 - **Shell:** topbar (marca, abas, estado) → main (tela) → hint bar. O main é o
-  único que rola. As abas ficam **centradas na tela** entre a marca e o estado.
+  único que rola. As abas ficam **centradas na tela** entre a marca e o estado,
+  com **12px** entre si (8px nas abas de Ajustes).
 - **Home:** hero + fileiras horizontais. O hero é a peça; as fileiras são o
   corredor.
 - **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
