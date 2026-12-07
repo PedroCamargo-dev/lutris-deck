@@ -24,6 +24,7 @@ import type {
   Game,
   GameUsage,
   GenreProgress,
+  IgdbDetails,
   HomeData,
   IgdbStatus,
   JournalEntry,
@@ -873,6 +874,37 @@ export const api = {
       clientId,
       clientSecret,
     });
+  },
+
+  async igdbDetails(id: number): Promise<IgdbDetails> {
+    if (isDemo) {
+      await wait(220);
+      const game = demoGames.find((item) => item.id === id);
+      if (id % 4 === 0) {
+        return {
+          state: "not_found",
+          igdbId: null,
+          summary: null,
+          rating: null,
+          aggregatedRating: null,
+          releaseYear: null,
+          artwork: null,
+          screenshots: [],
+        };
+      }
+      return {
+        state: "found",
+        igdbId: 1000 + id,
+        summary:
+          "Uma aventura de ação com combate corpo a corpo, exploração e uma campanha focada em narrativa.",
+        rating: 82,
+        aggregatedRating: 88,
+        releaseYear: game?.year ?? null,
+        artwork: null,
+        screenshots: [],
+      };
+    }
+    return invoke<IgdbDetails>("get_igdb_details", { id });
   },
 
   async fetchIgdbCover(id: number): Promise<Game> {

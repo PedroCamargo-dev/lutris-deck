@@ -323,6 +323,25 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
       demais chaves/comentários preservados.
 - [x] Caminho nativo e Flatpak do `PCSX2.ini`.
 
+### 7.7 — Biblioteca em palco + prateleira (concluído em 2026-12-07; 0.13.0)
+
+- [x] **Prateleira horizontal virtualizada** (`LibraryShelf`) com janela de
+      itens, scroll suave, setas/página e o mesmo handle de navegação do grid.
+- [x] **Palco full-bleed** com arte local (`bannerPath ?? coverPath`), capa
+      nítida, título/meta/chips e **Jogar** direto da prateleira.
+- [x] A/Enter joga o instalado e abre Detalhes quando não instalado; X/Context
+      abre Detalhes. Hint bar reflete a ação; nenhum mapeamento novo.
+- [x] **Painel Sobre** com `get_igdb_details`: resumo, nota, artwork e até 3
+      screenshots remotas (`t_1080p`), match por ano + similaridade ≥ 0,6,
+      estados `found`/`not_found`/`unavailable` e cache 30d/7d.
+- [x] Filtros (incluindo gênero/progresso) movidos para o painel **Filtros**;
+      seleção preservada no `App` ao ir e voltar de Detalhes.
+- [x] `Backdrop` global desligado só em `library`; palco é dono do fundo.
+- [x] **Sem scroll vertical** em 1280×800 e 1920×1080; fallback sem IGDB,
+      jogo não instalado, filtro vazio e reduced motion cobertos.
+- [x] Gate `cargo test` (core/Tauri), `pnpm build` e `pnpm check:i18n`.
+- [x] Nenhuma escrita nova no `pga.db`; imagens IGDB não vão para o disco.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.

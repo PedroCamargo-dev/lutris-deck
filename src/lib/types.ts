@@ -226,6 +226,21 @@ export interface PlaytimePreview {
   lastEndedAt: number | null;
 }
 
+/** Estado dos detalhes do IGDB para um jogo. */
+export type IgdbDetailsState = "found" | "not_found" | "unavailable";
+
+/** Metadados do IGDB exibidos no painel da Biblioteca. */
+export interface IgdbDetails {
+  state: IgdbDetailsState;
+  igdbId: number | null;
+  summary: string | null;
+  rating: number | null;
+  aggregatedRating: number | null;
+  releaseYear: number | null;
+  artwork: string | null;
+  screenshots: string[];
+}
+
 /** Entrada do PCSX2.ini. */
 export interface Pcsx2Entry {
   key: string;

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -53,6 +54,78 @@ struct IgdbGame {
 struct IgdbCover {
     url: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum IgdbDetailsState {
+    Found,
+    NotFound,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IgdbDetails {
+    pub state: IgdbDetailsState,
+    pub igdb_id: Option<i64>,
+    pub summary: Option<String>,
+    pub rating: Option<f64>,
+    pub aggregated_rating: Option<f64>,
+    pub release_year: Option<i64>,
+    pub artwork: Option<String>,
+    pub screenshots: Vec<String>,
+}
+
+impl IgdbDetails {
+    fn unavailable() -> Self {
+        Self {
+            state: IgdbDetailsState::Unavailable,
+            igdb_id: None,
+            summary: None,
+            rating: None,
+            aggregated_rating: None,
+            release_year: None,
+            artwork: None,
+            screenshots: Vec::new(),
+        }
+    }
+
+    fn not_found() -> Self {
+        Self {
+            state: IgdbDetailsState::NotFound,
+            ..Self::unavailable()
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct IgdbImage {
+    url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct IgdbDetailsGame {
+    id: i64,
+    name: Option<String>,
+    summary: Option<String>,
+    rating: Option<f64>,
+    aggregated_rating: Option<f64>,
+    first_release_date: Option<i64>,
+    artworks: Option<Vec<IgdbImage>>,
+    screenshots: Option<Vec<IgdbImage>>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CachedDetails {
+    version: u32,
+    fetched_at: i64,
+    details: IgdbDetails,
+}
+
+const DETAILS_CACHE_VERSION: u32 = 1;
+const DETAILS_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
+const DETAILS_NOT_FOUND_TTL_SECONDS: i64 = 7 * 24 * 60 * 60;
 
 pub fn config_path() -> PathBuf {
     dirs::config_dir()
@@ -263,6 +336,222 @@ pub fn find_cover(credentials: &IgdbCredentials, name: &str, year: Option<i64>) 
     Ok(normalize_cover_url(&cover))
 }
 
+pub fn details(name: &str, year: Option<i64>, slug: &str, cache_dir: &Path) -> IgdbDetails {
+    let Some((credentials, _)) = discover() else {
+        return IgdbDetails::unavailable();
+    };
+    let cache = details_cache_path(cache_dir, slug);
+    let now = now();
+    if let Some(cached) = read_details_cache(&cache) {
+        if cached.version == DETAILS_CACHE_VERSION {
+            let ttl = if cached.details.state == IgdbDetailsState::NotFound {
+                DETAILS_NOT_FOUND_TTL_SECONDS
+            } else {
+                DETAILS_TTL_SECONDS
+            };
+            if now.saturating_sub(cached.fetched_at) < ttl {
+                return cached.details;
+            }
+        }
+    }
+
+    match fetch_details(&credentials, name, year) {
+        Ok(Some(details)) => {
+            write_details_cache(&cache, &details);
+            details
+        }
+        Ok(None) => {
+            let details = IgdbDetails::not_found();
+            write_details_cache(&cache, &details);
+            details
+        }
+        Err(_) => IgdbDetails::unavailable(),
+    }
+}
+
+fn fetch_details(
+    credentials: &IgdbCredentials,
+    name: &str,
+    year: Option<i64>,
+) -> Result<Option<IgdbDetails>> {
+    let body = format!(
+        "search \"{}\"; fields name,summary,rating,aggregated_rating,first_release_date,artworks.url,screenshots.url; limit 30;",
+        escape_query(name)
+    );
+    let access_token = token(credentials)?;
+    let request = |access_token: &str| {
+        ureq::post("https://api.igdb.com/v4/games")
+            .set("Client-ID", &credentials.client_id)
+            .set("Authorization", &format!("Bearer {access_token}"))
+            .set("Accept", "application/json")
+            .send_string(&body)
+    };
+    let response = match request(&access_token) {
+        Ok(response) => response,
+        Err(ureq::Error::Status(401, _)) => {
+            clear_token_cache();
+            let fresh = token(credentials)?;
+            request(&fresh)
+                .map_err(|error| LutrisError::Config(format!("IGDB recusou a busca: {error}")))?
+        }
+        Err(error) => {
+            return Err(LutrisError::Config(format!(
+                "IGDB recusou a busca: {error}"
+            )));
+        }
+    };
+    let games: Vec<IgdbDetailsGame> = response
+        .into_json()
+        .map_err(|error| LutrisError::Config(format!("resposta inválida do IGDB: {error}")))?;
+    Ok(pick_details(games, name, year))
+}
+
+fn pick_details(
+    games: Vec<IgdbDetailsGame>,
+    name: &str,
+    year: Option<i64>,
+) -> Option<IgdbDetails> {
+    let mut best: Option<(f64, IgdbDetailsGame)> = None;
+    for game in games {
+        let similarity = token_similarity(name, game.name.as_deref().unwrap_or(""));
+        if similarity < 0.6 {
+            continue;
+        }
+        let release_year = game
+            .first_release_date
+            .map(|stamp| 1970 + stamp / 31_556_952);
+        let score = match (year, release_year) {
+            (Some(wanted), Some(found)) if wanted == found => similarity + 0.2,
+            (Some(_), Some(_)) => continue,
+            (Some(_), None) => similarity - 0.1,
+            _ => similarity,
+        };
+        if best.as_ref().map_or(true, |(current, _)| score > *current) {
+            best = Some((score, game));
+        }
+    }
+    let (_, game) = best?;
+    let screenshots = game
+        .screenshots
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|image| image.url)
+        .take(3)
+        .map(|url| normalize_image_url(&url))
+        .collect();
+    let artwork = game
+        .artworks
+        .unwrap_or_default()
+        .into_iter()
+        .find_map(|image| image.url)
+        .map(|url| normalize_image_url(&url));
+    Some(IgdbDetails {
+        state: IgdbDetailsState::Found,
+        igdb_id: Some(game.id),
+        summary: game.summary,
+        rating: game.rating,
+        aggregated_rating: game.aggregated_rating,
+        release_year: game
+            .first_release_date
+            .map(|stamp| 1970 + stamp / 31_556_952),
+        artwork,
+        screenshots,
+    })
+}
+
+fn token_similarity(left: &str, right: &str) -> f64 {
+    let left = name_tokens(left);
+    let right = name_tokens(right);
+    if left.is_empty() || right.is_empty() {
+        return 0.0;
+    }
+    if left == right {
+        return 1.0;
+    }
+    let intersection = left.intersection(&right).count() as f64;
+    let union = left.union(&right).count() as f64;
+    intersection / union
+}
+
+fn name_tokens(value: &str) -> HashSet<String> {
+    value
+        .to_lowercase()
+        .chars()
+        .map(|character| match character {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            other => other,
+        })
+        .map(|character| {
+            if character.is_alphanumeric() {
+                character
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .map(|token| token.to_string())
+        .collect()
+}
+
+fn normalize_image_url(url: &str) -> String {
+    let url = if url.starts_with("//") {
+        format!("https:{url}")
+    } else {
+        url.to_string()
+    };
+    url.replace("/t_thumb/", "/t_1080p/")
+        .replace("/t_screenshot_med/", "/t_1080p/")
+        .replace("/t_screenshot_big/", "/t_1080p/")
+}
+
+fn details_cache_path(cache_dir: &Path, slug: &str) -> PathBuf {
+    let safe = slug
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    cache_dir.join("igdb/details").join(format!("{safe}.json"))
+}
+
+fn read_details_cache(path: &Path) -> Option<CachedDetails> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn write_details_cache(path: &Path, details: &IgdbDetails) {
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let cached = CachedDetails {
+        version: DETAILS_CACHE_VERSION,
+        fetched_at: now(),
+        details: details.clone(),
+    };
+    let Ok(bytes) = serde_json::to_vec_pretty(&cached) else {
+        return;
+    };
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    if std::fs::write(&temp, bytes).is_err() {
+        return;
+    }
+    let _ = std::fs::set_permissions(&temp, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    let _ = std::fs::rename(&temp, path);
+}
+
 pub fn fetch_cover(
     paths: &LutrisPaths,
     slug: &str,
@@ -341,6 +630,57 @@ fn url_encode(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn details_game(id: i64, name: &str, year: i64) -> IgdbDetailsGame {
+        IgdbDetailsGame {
+            id,
+            name: Some(name.into()),
+            summary: Some("Resumo".into()),
+            rating: Some(80.0),
+            aggregated_rating: None,
+            first_release_date: Some((year - 1970) * 31_556_952),
+            artworks: Some(vec![IgdbImage {
+                url: Some("//images.igdb.com/igdb/image/upload/t_thumb/art.jpg".into()),
+            }]),
+            screenshots: Some(vec![IgdbImage {
+                url: Some("//images.igdb.com/igdb/image/upload/t_screenshot_med/shot.jpg".into()),
+            }]),
+        }
+    }
+
+    #[test]
+    fn details_match_year_and_name_and_normalize_images() {
+        let picked = pick_details(
+            vec![
+                details_game(1, "God of War II", 2007),
+                details_game(2, "God of War", 2005),
+            ],
+            "God Of War",
+            Some(2005),
+        )
+        .unwrap();
+        assert_eq!(picked.igdb_id, Some(2));
+        assert_eq!(
+            picked.artwork.as_deref(),
+            Some("https://images.igdb.com/igdb/image/upload/t_1080p/art.jpg")
+        );
+        assert_eq!(
+            picked.screenshots,
+            vec!["https://images.igdb.com/igdb/image/upload/t_1080p/shot.jpg"]
+        );
+    }
+
+    #[test]
+    fn details_reject_wrong_year_and_low_similarity() {
+        let picked = pick_details(
+            vec![details_game(1, "God of War II", 2007)],
+            "God Of War",
+            Some(2005),
+        );
+        assert!(picked.is_none());
+        assert!(token_similarity("Celeste", "Hollow Knight") < 0.6);
+        assert!(token_similarity("God Of War", "God of War") > 0.99);
+    }
 
     #[test]
     fn normalizes_igdb_cover_urls() {

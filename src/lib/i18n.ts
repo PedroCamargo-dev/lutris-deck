@@ -625,6 +625,15 @@ export const ptBR = {
   "Abrir configurações do PCSX2": "Abrir configurações do PCSX2",
   "Inclui upscaling e todas as chaves do PCSX2.ini.": "Inclui upscaling e todas as chaves do PCSX2.ini.",
   "PCSX2.ini": "PCSX2.ini",
+  "Prateleira de jogos": "Prateleira de jogos",
+  "Sobre": "Sobre",
+  "Nota {score}": "Nota {score}",
+  "Sem detalhes do IGDB para este jogo.": "Sem detalhes do IGDB para este jogo.",
+  "IGDB indisponível; mostrando dados locais.": "IGDB indisponível; mostrando dados locais.",
+  "Tempo no Lutris": "Tempo no Lutris",
+  "Filtros": "Filtros",
+  "Instalados, favoritos, runner, serviço, gênero e ordem.": "Instalados, favoritos, runner, serviço, gênero e ordem.",
+  "Mostrar": "Mostrar",
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -1248,6 +1257,15 @@ export const enUS: Record<MessageKey, string> = {
   "Abrir configurações do PCSX2": "Open PCSX2 settings",
   "Inclui upscaling e todas as chaves do PCSX2.ini.": "Includes upscaling and every PCSX2.ini key.",
   "PCSX2.ini": "PCSX2.ini",
+  "Prateleira de jogos": "Game shelf",
+  "Sobre": "About",
+  "Nota {score}": "Rating {score}",
+  "Sem detalhes do IGDB para este jogo.": "No IGDB details for this game.",
+  "IGDB indisponível; mostrando dados locais.": "IGDB unavailable; showing local data.",
+  "Tempo no Lutris": "Time in Lutris",
+  "Filtros": "Filters",
+  "Instalados, favoritos, runner, serviço, gênero e ordem.": "Installed, favorites, runner, service, genre and order.",
+  "Mostrar": "Show",
 };
 
 let current: Language = "pt-BR";

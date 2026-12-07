@@ -28,7 +28,7 @@ import { ConfirmModal } from "./components/ConfirmModal";
 import { HintBar } from "./components/HintBar";
 import { Home } from "./components/Home";
 import { GamePage } from "./components/GamePage";
-import type { GridHandle } from "./components/CoverGrid";
+import type { LibraryShelfHandle } from "./components/LibraryShelf";
 import { LaunchOverlay, QuickPanel, RunningBanner, ToastStack } from "./components/Overlays";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { ErrorScreen, Splash } from "./components/States";
@@ -59,6 +59,7 @@ export default function App() {
   const [home, setHome] = useState<HomeData | null>(null);
   const [games, setGames] = useState<Game[]>([]);
   const [gamesLoading, setGamesLoading] = useState(true);
+  const [librarySelection, setLibrarySelection] = useState<number | null>(null);
   const [libraryIntent, setLibraryIntent] = useState<LibraryIntent | null>(null);
   const [route, setRoute] = useState<Route>("home");
   const [zone, setZone] = useState<"nav" | "grid">("nav");
@@ -81,7 +82,7 @@ export default function App() {
   const [physicalPress, setPhysicalPress] = useState<PhysicalPress | null>(null);
   const [pendingUninstall, setPendingUninstall] = useState(false);
 
-  const gridRef = useRef<GridHandle | null>(null);
+  const gridRef = useRef<LibraryShelfHandle | null>(null);
   const settingsRef = useRef<SettingsHandle | null>(null);
   const settingsReturnFocus = useRef(false);
   const toastSeq = useRef(0);
@@ -400,7 +401,7 @@ export default function App() {
     setRoute("library");
     void refreshLibrary();
     window.setTimeout(() => {
-      focusFirst(".library__head [data-add-game]") || gridRef.current?.focusFirst();
+      focusFirst(".library-toolbar [data-add-game]") || gridRef.current?.focusFirst();
     }, 90);
   }, [refreshLibrary]);
 
@@ -747,6 +748,27 @@ export default function App() {
         return;
       }
 
+      if (current.route === "library") {
+        const dialog = document.querySelector<HTMLElement>(
+          '[role="dialog"]:not([hidden])',
+        );
+        if (dialog) {
+          if (message.kind === "nav" && message.direction) {
+            moveFocus(message.direction, dialog);
+            return;
+          }
+          if (message.kind === "button" && message.button === "back") {
+            dialog.querySelector<HTMLElement>("[data-modal-close]")?.click();
+            return;
+          }
+          if (message.kind === "button" && message.button === "confirm") {
+            activateActive();
+            return;
+          }
+          return;
+        }
+      }
+
       if (current.route === "add") {
         const dialogs = document.querySelectorAll<HTMLElement>(
           '[role="dialog"]:not([hidden])',
@@ -897,7 +919,8 @@ export default function App() {
           return;
         }
         if (current.route === "library" && current.zone === "grid") {
-          gridRef.current?.move(message.direction);
+          if (gridRef.current?.move(message.direction)) return;
+          moveFocus(message.direction);
           return;
         }
         moveFocus(message.direction);
@@ -1069,10 +1092,10 @@ export default function App() {
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest(".cover-grid")) setZone("grid");
+      if (target.closest(".cover-grid, .library-shelf")) setZone("grid");
       else if (
         target.closest(
-          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library__head, .system, .settings, .addgames, .runners, .state, .error-screen",
+          ".quick-panel, .search-panel, .game-page, .topbar, .hero, .row, .library-toolbar, .library-stage, .library-filters, .library__head, .system, .settings, .addgames, .runners, .state, .error-screen",
         )
       ) {
         setZone("nav");
@@ -1167,7 +1190,9 @@ export default function App() {
       >
         {t("Pular para o conteúdo")}
       </a>
-      <Backdrop path={backgroundPath} version={backgroundVersion} />
+      {route !== "library" && (
+        <Backdrop path={backgroundPath} version={backgroundVersion} />
+      )}
       <TopBar
         route={route === "game" ? returnRoute : route === "runners" ? "system" : route}
         onRoute={(next) => {
@@ -1210,19 +1235,20 @@ export default function App() {
         {route === "library" && (
           <Library
             games={games}
-            gridRef={gridRef}
+            shelfRef={gridRef}
             query={searchQuery}
             onOpenSearch={() => setSearchOpen(true)}
             onClearSearch={() => setSearchQuery("")}
             onOpenGame={handleOpenGame}
-            onDetails={(game) => setPanelGame(game)}
+            onPlay={handlePlay}
+            onSelect={(game) => setLibrarySelection(game.id)}
+            selectedId={librarySelection}
             onFocusGame={setFocusedGame}
             onOpenLutris={handleOpenLutris}
             onResultCount={setSearchResultCount}
             onAddGame={handleAddGame}
             onRefreshLibrary={refreshLibrary}
             onToast={pushToast}
-            searchActive={searchOpen}
             loading={gamesLoading}
             intent={libraryIntent ?? undefined}
             onIntentConsumed={consumeLibraryIntent}
@@ -1317,6 +1343,7 @@ export default function App() {
           panelOpen={Boolean(panelGame)}
           launching={Boolean(launching)}
           controller={deckSettings?.controller ?? null}
+          libraryInstalled={focusedGame?.installed ?? true}
         />
       )}
 

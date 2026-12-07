@@ -699,6 +699,24 @@ fn save_igdb_credentials(
 }
 
 #[tauri::command]
+async fn get_igdb_details(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<lutris_core::igdb::IgdbDetails> {
+    let paths = state.paths.lock().unwrap().clone();
+    let game = Library::open(paths)?.game(id)?;
+    let name = game.name;
+    let year = game.year;
+    let slug = game.slug;
+    let cache_dir = LutrisPaths::deck_cache_dir();
+    tauri::async_runtime::spawn_blocking(move || {
+        lutris_core::igdb::details(&name, year, &slug, &cache_dir)
+    })
+    .await
+    .map_err(|error| LutrisError::Process(format!("tarefa do IGDB falhou: {error}")))
+}
+
+#[tauri::command]
 async fn fetch_igdb_cover(state: State<'_, AppState>, id: i64) -> Result<Game> {
     let paths = state.paths.lock().unwrap().clone();
     let game = Library::open(paths.clone())?.game(id)?;
@@ -1557,6 +1575,7 @@ pub fn run() {
             list_rom_platforms,
             inspect_rom,
             igdb_status,
+            get_igdb_details,
             save_igdb_credentials,
             fetch_igdb_cover,
             launch_game,

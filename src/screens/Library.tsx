@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Search, Plus } from "lucide-react";
+import { Plus, Search, SlidersHorizontal } from "lucide-react";
 import { api, isDemo } from "../lib/api";
 import { errorText } from "../lib/errors";
 import { t } from "../lib/i18n";
@@ -13,8 +13,8 @@ import type {
   LibraryIntent,
   ToastMessage,
 } from "../lib/types";
-import { CoverGrid, type GridHandle } from "../components/CoverGrid";
-import { ChoiceModal } from "../components/settings/ChoiceModal";
+import { LibraryShelf, type LibraryShelfHandle } from "../components/LibraryShelf";
+import { LibraryStage } from "../components/LibraryStage";
 import { EmptyState } from "../components/States";
 
 type Filter = "all" | "installed" | "favorites";
@@ -64,63 +64,56 @@ function normalize(value: string): string {
     .trim();
 }
 
-function nextValue(values: string[], current: string): string {
-  const index = values.indexOf(current);
-  return values[(index + 1) % values.length] ?? values[0];
-}
-
 export function Library({
   games,
-  gridRef,
+  shelfRef,
   query = "",
   onOpenSearch = () => {},
   onClearSearch = () => {},
   onOpenGame = () => {},
-  onDetails,
+  onPlay = () => {},
+  onSelect = () => {},
+  selectedId = null,
   onFocusGame,
   onOpenLutris,
   onResultCount = () => {},
   onAddGame,
   onRefreshLibrary,
   onToast,
-  searchActive = false,
   intent,
   onIntentConsumed = () => {},
   loading = false,
 }: {
   games: Game[];
-  gridRef: RefObject<GridHandle | null>;
+  shelfRef: RefObject<LibraryShelfHandle | null>;
   query: string;
   onOpenSearch: () => void;
   onClearSearch: () => void;
   onOpenGame: (game: Game) => void;
-  onDetails: (game: Game) => void;
+  onPlay: (game: Game) => void;
+  onSelect: (game: Game) => void;
+  selectedId?: number | null;
   onFocusGame: (game: Game | null) => void;
   onOpenLutris: () => void;
   onResultCount: (count: number) => void;
   onAddGame: () => void;
   onRefreshLibrary: () => void;
   onToast: (toast: Omit<ToastMessage, "id">) => void;
-  searchActive?: boolean;
-  /** Filtro one-shot pedido pela Home (“Ver todos”). */
   intent?: LibraryIntent;
   onIntentConsumed?: () => void;
-  /** A lista completa ainda está carregando em segundo plano. */
   loading?: boolean;
 }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const { sort, runner, service, genre } = prefs;
-  const [genrePicker, setGenrePicker] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
   const [genreProgress, setGenreProgress] = useState<GenreProgress | null>(null);
-  // O intent vale só para esta visita: fica separado das prefs para nunca
-  // entrar no localStorage (a Biblioteca volta ao filtro salvo ao reabrir).
   const [intentFilter, setIntentFilter] = useState<LibraryIntent | null>(null);
   const appliedIntent = useRef<LibraryIntent | null>(null);
   const filter = intentFilter ?? prefs.filter;
 
   useEffect(() => {
     if (!intent) {
-      // Consumido (o pai limpa o intent): permite o mesmo filtro de novo.
       appliedIntent.current = null;
       return;
     }
@@ -138,43 +131,16 @@ export function Library({
     }
   }, [prefs]);
 
-  const chooseFilter = (next: Filter) => {
-    setIntentFilter(null);
-    setPrefs((current) => ({ ...current, filter: next }));
-  };
-
   const runners = useMemo(
-    () => [
-      "all",
-      ...(Array.from(
-        new Set(games.map((game) => game.runner).filter(Boolean)),
-      ) as string[]),
-    ],
+    () =>
+      [...new Set(games.map((game) => game.runner).filter(Boolean))].sort() as string[],
     [games],
   );
-
   const services = useMemo(
-    () => [
-      "all",
-      ...(Array.from(
-        new Set(games.map((game) => serviceKey(game)).filter(Boolean)),
-      ) as string[]),
-    ],
+    () =>
+      [...new Set(games.map((game) => serviceKey(game)).filter(Boolean))].sort() as string[],
     [games],
   );
-
-  useEffect(() => {
-    if (!runners.includes(runner)) {
-      setPrefs((current) => ({ ...current, runner: "all" }));
-    }
-  }, [runner, runners]);
-
-  useEffect(() => {
-    if (!services.includes(service)) {
-      setPrefs((current) => ({ ...current, service: "all" }));
-    }
-  }, [service, services]);
-
   const genreOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const game of games) {
@@ -184,7 +150,6 @@ export function Library({
     }
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b, "pt-BR"));
   }, [games]);
-
   const genreCounts = useMemo(() => {
     let withGenres = 0;
     let notFound = 0;
@@ -244,7 +209,6 @@ export function Library({
   }, [onRefreshLibrary, onToast]);
 
   const startGenres = async (onlyInstalled: boolean) => {
-    setGenrePicker(false);
     setGenreProgress({ done: 0, total: genreCounts.pending, slug: "" });
     try {
       await api.refreshGenres(onlyInstalled, true);
@@ -285,7 +249,6 @@ export function Library({
       if (needle && !normalize(game.name).includes(needle)) return false;
       return true;
     });
-
     return [...list].sort((a, b) => {
       if (sort === "recent") return (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0);
       if (sort === "time") return b.playtimeSeconds - a.playtimeSeconds;
@@ -297,13 +260,27 @@ export function Library({
     onResultCount(filtered.length);
   }, [filtered.length, onResultCount]);
 
-  const hasFilters =
-    filter !== "all" ||
-    runner !== "all" ||
-    service !== "all" ||
-    genre !== "all" ||
-    sort !== "az" ||
-    query.trim().length > 0;
+  const selected =
+    filtered.find((game) => game.id === selectedId) ?? filtered[0] ?? null;
+
+  useEffect(() => {
+    if (filtered.length === 0) return;
+    if (!filtered.some((game) => game.id === selectedId)) {
+      onSelect(filtered[0]);
+    }
+  }, [filtered, onSelect, selectedId]);
+
+  useEffect(() => {
+    onFocusGame(selected);
+  }, [onFocusGame, selected]);
+
+  const hasAdvanced =
+    runner !== "all" || service !== "all" || genre !== "all" || sort !== "az";
+
+  const chooseFilter = (next: Filter) => {
+    setIntentFilter(null);
+    setPrefs((current) => ({ ...current, filter: next }));
+  };
 
   const clearAll = () => {
     setIntentFilter(null);
@@ -311,27 +288,25 @@ export function Library({
     onClearSearch();
   };
 
-  const focusHeader = () => {
-    const controls = document.querySelectorAll<HTMLElement>(
-      ".library__controls [data-focusable]",
-    );
-    const target =
-      controls[0] ??
-      document.querySelector<HTMLElement>(".library__search");
-    if (target) {
-      target.focus();
-      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-    }
+  const closeFilters = () => {
+    setFiltersOpen(false);
+    window.requestAnimationFrame(() => {
+      filtersButtonRef.current?.focus({ preventScroll: true });
+    });
   };
 
   if (loading && games.length === 0) {
     return (
-      <div className="library">
-        <div className="library__head">
-          <div className="library__title">
+      <div className="library library--stage">
+        <header className="library-toolbar">
+          <div>
             <h1>{t("Biblioteca")}</h1>
             <p>{t("Carregando os jogos do Lutris…")}</p>
           </div>
+        </header>
+        <div className="library__loading" aria-busy="true">
+          <div className="skeleton" />
+          <div className="skeleton" />
         </div>
       </div>
     );
@@ -339,7 +314,7 @@ export function Library({
 
   if (games.length === 0) {
     return (
-      <div className="library">
+      <div className="library library--stage">
         <EmptyState
           title={t("Sua biblioteca está vazia")}
           message={t("Adicione jogos no Lutris. O Deck lê a mesma biblioteca, sem duplicar nada.")}
@@ -351,35 +326,18 @@ export function Library({
   }
 
   return (
-    <div className="library">
-      <div className="library__head">
-        <div className="library__title">
+    <div className="library library--stage">
+      <header className="library-toolbar">
+        <div className="library-toolbar__title">
           <h1>{t("Biblioteca")}</h1>
           <p>
-            {t("{count} de {total} jogos", { count: filtered.length, total: games.length })}
+            {t("{count} de {total} jogos", {
+              count: filtered.length,
+              total: games.length,
+            })}
           </p>
         </div>
-
-        <div className="library__controls">
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm"
-            data-focusable
-            data-add-game
-            onClick={onAddGame}
-          >
-            <Plus size={16} aria-hidden="true" /> {t("Adicionar")}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm library__search"
-            data-focusable
-            onClick={onOpenSearch}
-          >
-            <Search size={16} aria-hidden="true" /> {t("Buscar")}
-          </button>
-
+        <div className="library-toolbar__actions">
           <div className="chips" role="group" aria-label={t("Filtrar biblioteca")}>
             <FilterChip active={filter === "all"} onClick={() => chooseFilter("all")}>
               {t("Todos")}
@@ -397,96 +355,35 @@ export function Library({
               {t("Favoritos")}
             </FilterChip>
           </div>
-
-          <div className="chips" role="group" aria-label={t("Filtros avançados")}>
-            <CycleChip
-              label={t("Gênero")}
-              value={genre === "all" ? t("Todos") : genre}
-              active={genre !== "all"}
-              onClick={() => setGenrePicker(true)}
-            />
-            <CycleChip
-              label={t("Runner")}
-              value={runner === "all" ? t("Todos") : runnerName(runner) ?? runner}
-              active={runner !== "all"}
-              onClick={() => setPrefs((c) => ({ ...c, runner: nextValue(runners, c.runner) }))}
-            />
-            <CycleChip
-              label={t("Serviço")}
-              value={service === "all" ? t("Todos") : serviceLabel(service) ?? service}
-              active={service !== "all"}
-              onClick={() => setPrefs((c) => ({ ...c, service: nextValue(services, c.service) }))}
-            />
-            <CycleChip
-              label={t("Ordem")}
-              value={t(SORT_LABEL[sort])}
-              active={sort !== "az"}
-              onClick={() =>
-                setPrefs((c) => ({
-                  ...c,
-                  sort: nextValue(["az", "recent", "time"], c.sort) as Sort,
-                }))
-              }
-            />
-            {hasFilters && (
-              <button
-                type="button"
-                className="chip chip--button"
-                data-focusable
-                onClick={clearAll}
-              >
-                {t("Limpar")}
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-focusable
+            onClick={onOpenSearch}
+          >
+            <Search size={16} aria-hidden="true" /> {t("Buscar")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-focusable
+            data-add-game
+            onClick={onAddGame}
+          >
+            <Plus size={16} aria-hidden="true" /> {t("Adicionar")}
+          </button>
+          <button
+            type="button"
+            ref={filtersButtonRef}
+            className={`btn btn--ghost btn--sm ${hasAdvanced ? "is-active" : ""}`}
+            data-focusable
+            onClick={() => setFiltersOpen(true)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" /> {t("Filtros")}
+            {hasAdvanced && <span className="library-toolbar__badge">!</span>}
+          </button>
         </div>
-      </div>
-
-      {genreCounts.pending > 0 && (
-        <div className="genre-banner" role="status">
-          <p className="genre-banner__text">
-            {t("{withGenres} com gênero · {notFound} sem fonte · {pending} pendentes", {
-              withGenres: genreCounts.withGenres,
-              notFound: genreCounts.notFound,
-              pending: genreCounts.pending,
-            })}
-          </p>
-          {genreProgress ? (
-            <div className="genre-banner__actions">
-              <span className="genre-banner__progress">
-                {genreProgress.done}/{genreProgress.total}
-              </span>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                data-focusable
-                onClick={cancelGenres}
-              >
-                {t("Cancelar")}
-              </button>
-            </div>
-          ) : (
-            <div className="genre-banner__actions">
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                data-focusable
-                onClick={() => startGenres(false)}
-              >
-                {t("Atualizar")}
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                data-focusable
-                onClick={() => startGenres(true)}
-              >
-                {t("Só instalados")}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      </header>
 
       {filtered.length === 0 ? (
         <div className="library__empty">
@@ -496,38 +393,258 @@ export function Library({
           </button>
         </div>
       ) : (
-        <CoverGrid
-          ref={gridRef}
-          games={filtered}
-          resetKey={`${filter}:${sort}:${runner}:${service}:${genre}:${query}`}
-          paused={searchActive}
-          onActivate={onOpenGame}
-          onContext={onDetails}
-          onFocusGame={onFocusGame}
-          onExitUp={focusHeader}
-        />
+        <>
+          <LibraryShelf
+            ref={shelfRef}
+            games={filtered}
+            selectedId={selected?.id ?? null}
+            onSelect={(game) => {
+              onSelect(game);
+              onFocusGame(game);
+            }}
+            onPlay={onPlay}
+            onDetails={onOpenGame}
+          />
+          {selected && (
+            <LibraryStage
+              key={selected.id}
+              game={selected}
+              onPlay={onPlay}
+              onDetails={onOpenGame}
+              onOpenLutris={onOpenLutris}
+            />
+          )}
+        </>
       )}
 
-      {genrePicker && (
-        <ChoiceModal
-          title={t("Filtro por gênero")}
-          current={genre}
-          choices={[
-            { label: t("Todos"), value: "all" },
-            ...genreOptions.map(([name, count]) => ({
-              label: count === 1
-                ? t("{name} · {count} jogo", { name, count })
-                : t("{name} · {count} jogos", { name, count }),
-              value: name,
-            })),
-          ]}
-          onPick={(value) => {
-            setPrefs((current) => ({ ...current, genre: String(value) }));
-            setGenrePicker(false);
+      {filtersOpen && (
+        <LibraryFilters
+          prefs={prefs}
+          setPrefs={setPrefs}
+          runners={runners}
+          services={services}
+          genres={genreOptions}
+          genreCounts={genreCounts}
+          genreProgress={genreProgress}
+          onStartGenres={startGenres}
+          onCancelGenres={cancelGenres}
+          onClear={() => {
+            clearAll();
+            closeFilters();
           }}
-          onClose={() => setGenrePicker(false)}
+          onClose={closeFilters}
         />
       )}
+    </div>
+  );
+}
+
+function LibraryFilters({
+  prefs,
+  setPrefs,
+  runners,
+  services,
+  genres,
+  genreCounts,
+  genreProgress,
+  onStartGenres,
+  onCancelGenres,
+  onClear,
+  onClose,
+}: {
+  prefs: Prefs;
+  setPrefs: (update: (current: Prefs) => Prefs) => void;
+  runners: string[];
+  services: string[];
+  genres: Array<[string, number]>;
+  genreCounts: { withGenres: number; notFound: number; pending: number };
+  genreProgress: GenreProgress | null;
+  onStartGenres: (onlyInstalled: boolean) => void;
+  onCancelGenres: () => void;
+  onClear: () => void;
+  onClose: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    panelRef.current
+      ?.querySelector<HTMLElement>("[data-focusable]")
+      ?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [onClose]);
+
+  return (
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("Filtros")}
+    >
+      <div className="modal-overlay__scrim" onClick={onClose} aria-hidden="true" />
+      <div className="modal-panel library-filters" ref={panelRef}>
+        <header className="modal-head">
+          <h2 className="modal-title">{t("Filtros")}</h2>
+          <p className="modal-message">
+            {t("Instalados, favoritos, runner, serviço, gênero e ordem.")}
+          </p>
+        </header>
+
+        <FilterGroup label={t("Mostrar")}>
+          <FilterChip
+            active={prefs.filter === "all"}
+            onClick={() => setPrefs((current) => ({ ...current, filter: "all" }))}
+          >
+            {t("Todos")}
+          </FilterChip>
+          <FilterChip
+            active={prefs.filter === "installed"}
+            onClick={() => setPrefs((current) => ({ ...current, filter: "installed" }))}
+          >
+            {t("Instalados")}
+          </FilterChip>
+          <FilterChip
+            active={prefs.filter === "favorites"}
+            onClick={() => setPrefs((current) => ({ ...current, filter: "favorites" }))}
+          >
+            {t("Favoritos")}
+          </FilterChip>
+        </FilterGroup>
+
+        <FilterGroup label={t("Runner")}>
+          <FilterChip
+            active={prefs.runner === "all"}
+            onClick={() => setPrefs((current) => ({ ...current, runner: "all" }))}
+          >
+            {t("Todos")}
+          </FilterChip>
+          {runners.map((value) => (
+            <FilterChip
+              key={value}
+              active={prefs.runner === value}
+              onClick={() => setPrefs((current) => ({ ...current, runner: value }))}
+            >
+              {runnerName(value) ?? value}
+            </FilterChip>
+          ))}
+        </FilterGroup>
+
+        <FilterGroup label={t("Serviço")}>
+          <FilterChip
+            active={prefs.service === "all"}
+            onClick={() => setPrefs((current) => ({ ...current, service: "all" }))}
+          >
+            {t("Todos")}
+          </FilterChip>
+          {services.map((value) => (
+            <FilterChip
+              key={value}
+              active={prefs.service === value}
+              onClick={() => setPrefs((current) => ({ ...current, service: value }))}
+            >
+              {serviceLabel(value) ?? value}
+            </FilterChip>
+          ))}
+        </FilterGroup>
+
+        <FilterGroup label={t("Gênero")}>
+          <FilterChip
+            active={prefs.genre === "all"}
+            onClick={() => setPrefs((current) => ({ ...current, genre: "all" }))}
+          >
+            {t("Todos")}
+          </FilterChip>
+          {genres.map(([name, count]) => (
+            <FilterChip
+              key={name}
+              active={prefs.genre === name}
+              onClick={() => setPrefs((current) => ({ ...current, genre: name }))}
+            >
+              {name} · {count}
+            </FilterChip>
+          ))}
+        </FilterGroup>
+
+        <FilterGroup label={t("Ordem")}>
+          {(["az", "recent", "time"] as Sort[]).map((value) => (
+            <FilterChip
+              key={value}
+              active={prefs.sort === value}
+              onClick={() => setPrefs((current) => ({ ...current, sort: value }))}
+            >
+              {t(SORT_LABEL[value])}
+            </FilterChip>
+          ))}
+        </FilterGroup>
+
+        <div className="library-filters__genres">
+          <p>
+            {t("{withGenres} com gênero · {notFound} sem fonte · {pending} pendentes", {
+              withGenres: genreCounts.withGenres,
+              notFound: genreCounts.notFound,
+              pending: genreCounts.pending,
+            })}
+          </p>
+          {genreProgress ? (
+            <div className="library-filters__genre-actions">
+              <span>
+                {genreProgress.done}/{genreProgress.total}
+              </span>
+              <button type="button" className="btn btn--ghost btn--sm" data-focusable onClick={onCancelGenres}>
+                {t("Cancelar")}
+              </button>
+            </div>
+          ) : (
+            genreCounts.pending > 0 && (
+              <div className="library-filters__genre-actions">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  data-focusable
+                  onClick={() => onStartGenres(false)}
+                >
+                  {t("Atualizar")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  data-focusable
+                  onClick={() => onStartGenres(true)}
+                >
+                  {t("Só instalados")}
+                </button>
+              </div>
+            )
+          )}
+        </div>
+
+        <div className="modal-actions">
+          <button type="button" className="btn" data-focusable onClick={onClear}>
+            {t("Limpar filtros")}
+          </button>
+          <button type="button" className="btn btn--primary" data-focusable data-modal-close onClick={onClose}>
+            {t("Fechar")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="library-filters__group">
+      <p className="library-filters__label">{label}</p>
+      <div className="chips">{children}</div>
     </div>
   );
 }
@@ -550,30 +667,6 @@ function FilterChip({
       onClick={onClick}
     >
       {children}
-    </button>
-  );
-}
-
-function CycleChip({
-  label,
-  value,
-  active,
-  onClick,
-}: {
-  label: string;
-  value: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`chip chip--button ${active ? "chip--active" : ""}`}
-      data-focusable
-      aria-label={t("{label}: {value}. Clique para alternar.", { label, value })}
-      onClick={onClick}
-    >
-      {label}: {value}
     </button>
   );
 }

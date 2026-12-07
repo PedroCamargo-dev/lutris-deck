@@ -96,14 +96,15 @@ os botões físicos. `×` e `→` de texto não são usados como ícone; remover
   com **12px** entre si (8px nas abas de Ajustes).
 - **Home:** hero + fileiras horizontais. O hero é a peça; as fileiras são o
   corredor.
-- **Biblioteca:** cabeçalho com filtros/ordenação e grid virtualizado. O grid
-  rola por conta própria; o cabeçalho fica. O grid tem **12px de folga no
-  topo** (e 4px nas laterais) para o anel de foco não ser cortado. O card
-  preserva a **capa 3:4**
-  inteira; o corpo reserva **92px**, com o texto alinhado ao rodapé (20px após
-  a capa, 12px até a borda). O título tem **até duas linhas**. Nomes muito
-  longos usam reticências (o nome completo continua no `aria-label` e nas telas
-  de detalhe), sem tooltip nativo sobre a arte.
+- **Biblioteca:** palco full-bleed sobre uma **prateleira horizontal
+  virtualizada**. O palco é dono do fundo (arte local, capa nítida,
+  título/meta/chips, **Jogar/Detalhes/Abrir no Lutris** e painel **Sobre** com
+  IGDB ou fallback local); a prateleira fica acima, com **12px de folga no
+  topo** e 8px nas laterais para o anel de foco não ser cortado. A prateleira
+  preserva a **capa 3:4** e mostra o título só no item selecionado/hover. O
+  palco ocupa o resto da tela, **sem scroll vertical**; o painel à direita
+  (330px) some abaixo de 980px. A seleção vive no `App`, então abrir Detalhes e
+  voltar mantém o jogo.
 - **Sistema:** grid de seções com fatos e paths; botões de recarregar/abrir.
 - **Ajustes:** cabeçalho com caminho e ações, abas (Sistema/Runners/Deck ou
   Jogo/Runner/Sistema), lista de opções com origem e o SaveBar sticky. O corpo

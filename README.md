@@ -20,9 +20,10 @@ por runner e por jogo) com diff, backup, journal e undo.
   (`~/.var/app/net.lutris.Lutris/...`).
 - **Home** com destaque, “Continuar jogando”, “Instalados”, “Favoritos” e
   “Recentes”.
-- **Biblioteca** em grid virtualizado, filtros (Todos/Instalados/Favoritos e
-  **gênero**), ordenação (A–Z/Recentes/Mais jogados) e fundo dinâmico com a
-  arte do jogo em foco.
+- **Biblioteca** em palco full-bleed com prateleira horizontal virtualizada:
+  arte do jogo em foco, **Jogar direto da prateleira** e painel **Sobre** com
+  resumo/nota/imagens do IGDB (quando disponível). Filtros (incluindo gênero)
+  e ordenação ficam no painel **Filtros**; a seleção sobrevive a Detalhes.
 - **Controle** lido no Rust com `gilrs` (evdev/udev), com hot-plug, repetição de
   D-pad/analógico, glifos por família (Xbox/PlayStation/Switch) e fallback de
   teclado.
@@ -41,7 +42,7 @@ por runner e por jogo) com diff, backup, journal e undo.
   controle e última sessão.
 - **Estados de erro**: Lutris ausente, `pga.db` ausente/bloqueado, jogo não
   instalado, falha ao gerar script, jogo que sai com código diferente de zero.
-- **Tela do jogo** (A na Biblioteca ou “Detalhes” no destaque): hero, capa,
+- **Tela do jogo** (X/Context na Biblioteca ou “Detalhes” no destaque): hero, capa,
   runner, tempo do Lutris + tempo das sessões do Deck, última sessão, Jogar,
   Trocar capa, Abrir no Lutris, **Configurar** e Desinstalar no Lutris.
 - **Busca com teclado virtual** (Y na Biblioteca ou botão Buscar): D-pad navega,
@@ -195,7 +196,7 @@ Deck consulta `https://lutris.net/api/games/<slug>` e mantém um cache local em
 |---|---|
 | Jogo com gênero | Entra no filtro e mostra os gêneros na tela do jogo. |
 | Jogo sem detalhe no lutris.net | Fica como “sem fonte” e não entra no filtro. |
-| Ainda não consultado | Aparece como “pendente”; o banner oferece **Atualizar** e **Só instalados**. |
+| Ainda não consultado | Aparece como “pendente”; o painel **Filtros** oferece **Atualizar** e **Só instalados**. |
 
 O enriquecimento é **manual e opt-in**, uma requisição a cada ~300 ms, com
 progresso e cancelamento. O cache de sucesso vale 7 dias e o de “não
@@ -353,7 +354,7 @@ instância aberta, que escreve o script no CWD dela). O Deck nunca escreve no
 | Voltar / fechar | B / Circle | Esc |
 | Detalhes | X / Square | X |
 | Buscar (Biblioteca) | Y / Triangle | / |
-| Abrir a tela do jogo (Biblioteca) | A / Cross | Enter |
+| Jogar / abrir Detalhes (Biblioteca) | A / Cross | Enter |
 | Abas (Início/Biblioteca/Sistema) | LB / RB | Q / E |
 | Página | LT / RT | Page Up / Page Down |
 | Sistema | Start | F10 |

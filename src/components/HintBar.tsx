@@ -23,6 +23,7 @@ export function HintBar({
   panelOpen,
   launching,
   controller,
+  libraryInstalled = true,
 }: {
   family: GlyphFamily;
   route: Route;
@@ -30,6 +31,7 @@ export function HintBar({
   panelOpen: boolean;
   launching: boolean;
   controller?: ControllerMap | null;
+  libraryInstalled?: boolean;
 }) {
   if (launching) {
     return (
@@ -84,7 +86,14 @@ export function HintBar({
     ];
   } else {
     hints = [
-      ["confirm", route === "home" ? "Jogar" : "Abrir"],
+      [
+        "confirm",
+        route === "home" || route === "library"
+          ? libraryInstalled
+            ? "Jogar"
+            : "Detalhes"
+          : "Abrir",
+      ],
       ["back", "Voltar"],
       ["context", "Detalhes"],
     ];
