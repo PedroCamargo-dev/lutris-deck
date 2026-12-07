@@ -411,7 +411,7 @@ Hoje são **126 testes** no `lutris-core` (1 ignorado de rede) e **11 no
 ```
 ┌──────────────────────── UI (React + TS) ─────────────────────────┐
 │ Home · Biblioteca · Sistema · painel · overlay · teclado virtual │
-│ Focus Engine (DOM + grid virtualizado) · glifos · temas          │
+│ Focus Engine (DOM + prateleira virtualizada) · glifos · temas    │
 └───────────────▲──────────────────────────────┬───────────────────┘
                 │ Tauri IPC (commands/events)  │
 ┌───────────────┴──────────────────────────────▼───────────────────┐
@@ -493,7 +493,7 @@ lutris-deck/
 │   ├── src/schema.py        # catálogo de opções do Lutris (JSON)
 │   └── tests/{adapter,settings,schema,runners}.rs
 ├── src/                     # React + TS
-│   ├── components/          # TopBar, Hero, Grid, painel, overlay...
+│   ├── components/          # TopBar, Hero, Shelf, Stage, painel...
 │   ├── components/settings/ # ConfigPane, OptionRow, RawEditor, History...
 │   ├── screens/             # Library, AddGames, Runners, Settings, System
 │   ├── lib/                 # api, focus, gamepad, sounds, demo, visual

@@ -130,8 +130,9 @@ os botões físicos. `×` e `→` de texto não são usados como ícone; remover
 
 - **Controle no Rust (`gilrs`)**, não na Gamepad API do WebKitGTK. A UI recebe
   `nav`/`button` normalizados e desenha o glifo da família detectada.
-- **Grid virtualizado por índice** para 1000+ jogos. O foco do controle não
-  depende de todos os cards estarem no DOM; a linha focada é sempre montada.
+- **Prateleira virtualizada por índice** para 1000+ jogos. O foco do controle
+  não depende de todos os cards estarem no DOM; a janela ao redor do item
+  selecionado é sempre montada.
 - **Lançamento por script autocontido** (`lutris -b`) e supervisão do processo
   real. Isso permite esconder a janela, soltar o controle e medir a sessão.
 - **Nenhuma escrita no `pga.db`.** O escritor de YAML atômico com backup,
@@ -229,7 +230,7 @@ valor diferente do global.
 
 - Abrir a tela do jogo pela Biblioteca e ver capa, runner, tempo do Lutris e do
   Deck, última sessão e ações.
-- Buscar com o teclado virtual (ou físico) e ver o grid filtrar ao vivo.
+- Buscar com o teclado virtual (ou físico) e ver a prateleira filtrar ao vivo.
 - Filtrar por runner/serviço e manter a preferência depois de reabrir.
 - Trocar a capa com backup e ver a nova arte sem cache antigo.
 - Não escrever no `pga.db`; desinstalar apenas abre o Lutris.
