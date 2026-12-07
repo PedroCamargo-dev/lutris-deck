@@ -96,6 +96,12 @@ pub enum LutrisError {
 
     #[error("O banco {0} está em modo WAL; a sincronização entre bancos não seria atômica.")]
     PlaytimeJournalModeUnsupported(String),
+
+    #[error("Feche o PCSX2 para alterar os gráficos.")]
+    Pcsx2Running,
+
+    #[error("O PCSX2.ini não foi encontrado em {0}. Abra o PCSX2 uma vez para criá-lo.")]
+    Pcsx2ConfigMissing(String),
 }
 
 impl LutrisError {
@@ -132,6 +138,8 @@ impl LutrisError {
             Self::PlaytimeLutrisRunning => "playtime_lutris_running",
             Self::PlaytimeGameRunning => "playtime_game_running",
             Self::PlaytimeJournalModeUnsupported(_) => "playtime_journal_mode_unsupported",
+            Self::Pcsx2Running => "pcsx2_running",
+            Self::Pcsx2ConfigMissing(_) => "pcsx2_config_missing",
         }
     }
 }

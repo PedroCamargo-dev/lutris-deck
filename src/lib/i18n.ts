@@ -590,6 +590,20 @@ export const ptBR = {
   "Configuração global do runner. Instalar ou atualizar abre o Lutris.": "Configuração global do runner. Instalar ou atualizar abre o Lutris.",
   "sem catálogo de opções": "sem catálogo de opções",
   "Nenhum emulador encontrado em runners/.": "Nenhum emulador encontrado em runners/.",
+  "Gráficos": "Gráficos",
+  "Gráficos do PCSX2": "Gráficos do PCSX2",
+  "Resolução interna (upscaling)": "Resolução interna (upscaling)",
+  "3x–4x costuma dar um bom ganho de imagem.": "3x–4x costuma dar um bom ganho de imagem.",
+  "A mudança vale para todos os jogos PCSX2.": "A mudança vale para todos os jogos PCSX2.",
+  "Nativo": "Nativo",
+  "Feche o PCSX2 para alterar os gráficos.": "Feche o PCSX2 para alterar os gráficos.",
+  "Arquivo: {path}": "Arquivo: {path}",
+  "Gráficos do PCSX2 salvos": "Gráficos do PCSX2 salvos",
+  "Reinicie o PCSX2 para ver a mudança.": "Reinicie o PCSX2 para ver a mudança.",
+  "Não foi possível ler os gráficos do PCSX2": "Não foi possível ler os gráficos do PCSX2",
+  "Não foi possível salvar os gráficos do PCSX2": "Não foi possível salvar os gráficos do PCSX2",
+  "Aplicar upscaling": "Aplicar upscaling",
+  "Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.": "Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.",
 } as const;
 
 export type MessageKey = keyof typeof ptBR;
@@ -1178,6 +1192,20 @@ export const enUS: Record<MessageKey, string> = {
   "Configuração global do runner. Instalar ou atualizar abre o Lutris.": "Global runner configuration. Installing or updating opens Lutris.",
   "sem catálogo de opções": "no option catalog",
   "Nenhum emulador encontrado em runners/.": "No emulator found in runners/.",
+  "Gráficos": "Graphics",
+  "Gráficos do PCSX2": "PCSX2 graphics",
+  "Resolução interna (upscaling)": "Internal resolution (upscaling)",
+  "3x–4x costuma dar um bom ganho de imagem.": "3x–4x usually gives a good image boost.",
+  "A mudança vale para todos os jogos PCSX2.": "The change applies to every PCSX2 game.",
+  "Nativo": "Native",
+  "Feche o PCSX2 para alterar os gráficos.": "Close PCSX2 to change graphics.",
+  "Arquivo: {path}": "File: {path}",
+  "Gráficos do PCSX2 salvos": "PCSX2 graphics saved",
+  "Reinicie o PCSX2 para ver a mudança.": "Restart PCSX2 to see the change.",
+  "Não foi possível ler os gráficos do PCSX2": "Could not read PCSX2 graphics",
+  "Não foi possível salvar os gráficos do PCSX2": "Could not save PCSX2 graphics",
+  "Aplicar upscaling": "Apply upscaling",
+  "Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.": "Increasing internal resolution improves the image but costs more GPU.",
 };
 
 let current: Language = "pt-BR";
@@ -1219,6 +1247,8 @@ const errorMessages: Record<string, string> = {
   config_symlink: "The target is a symlink; the Deck does not replace links.",
   config_locked: "Another Deck instance is writing settings. Try again.",
   invalid_path: "Invalid path.",
+  pcsx2_running: "Close PCSX2 to change graphics.",
+  pcsx2_config_missing: "PCSX2.ini was not found. Open PCSX2 once to create it.",
 };
 
 export function errorMessageFor(code: string | undefined): string | null {

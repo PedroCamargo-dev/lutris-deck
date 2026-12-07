@@ -14,6 +14,7 @@ import { errorText } from "../lib/errors";
 import { getLanguage, t } from "../lib/i18n";
 import type { MessageKey } from "../lib/i18n";
 import type {
+  Pcsx2Graphics,
   Preflight,
   RunnerDone,
   RunnerList,
@@ -176,6 +177,9 @@ export function RunnersScreen({
   const [spaceWarning, setSpaceWarning] = useState<Record<string, Preflight>>(
     {},
   );
+  const [pcsx2, setPcsx2] = useState<Pcsx2Graphics | null>(null);
+  const [pcsx2Open, setPcsx2Open] = useState(false);
+  const [pcsx2Saving, setPcsx2Saving] = useState(false);
   const [installTarget, setInstallTarget] = useState<InstallTarget | null>(null);
   const [installing, setInstalling] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<WineVersionInfo | null>(null);
@@ -525,6 +529,44 @@ export function RunnersScreen({
     }
   }, [demoUnavailable, onToast]);
 
+  const openPcsx2Graphics = useCallback(async () => {
+    setPcsx2Open(true);
+    setPcsx2(null);
+    try {
+      setPcsx2(await api.pcsx2Graphics());
+    } catch (error) {
+      setPcsx2Open(false);
+      onToast({
+        tone: "danger",
+        title: t("Não foi possível ler os gráficos do PCSX2"),
+        detail: errorText(error),
+      });
+    }
+  }, [onToast]);
+
+  const savePcsx2Graphics = useCallback(async () => {
+    if (!pcsx2) return;
+    setPcsx2Saving(true);
+    try {
+      const saved = await api.savePcsx2Graphics(pcsx2.upscaleMultiplier);
+      setPcsx2(saved);
+      setPcsx2Open(false);
+      onToast({
+        tone: "success",
+        title: t("Gráficos do PCSX2 salvos"),
+        detail: t("Reinicie o PCSX2 para ver a mudança."),
+      });
+    } catch (error) {
+      onToast({
+        tone: "danger",
+        title: t("Não foi possível salvar os gráficos do PCSX2"),
+        detail: errorText(error),
+      });
+    } finally {
+      setPcsx2Saving(false);
+    }
+  }, [onToast, pcsx2]);
+
   const progressPercent = progress ? percentOf(progress) : 0;
 
   return (
@@ -811,6 +853,16 @@ export function RunnersScreen({
                       </small>
                     </div>
                     <div className="runners__other-actions">
+                      {runner.slug === "pcsx2" && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          data-focusable
+                          onClick={() => void openPcsx2Graphics()}
+                        >
+                          {t("Gráficos")}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn--primary btn--sm"
@@ -835,6 +887,91 @@ export function RunnersScreen({
             )}
           </section>
         </>
+      )}
+
+      {pcsx2Open && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("Gráficos do PCSX2")}
+        >
+          <div
+            className="modal-overlay__scrim"
+            onClick={pcsx2Saving ? undefined : () => setPcsx2Open(false)}
+            aria-hidden="true"
+          />
+          <div className="modal-panel pcsx2-graphics">
+            <header className="modal-head">
+              <h2 className="modal-title">{t("Gráficos do PCSX2")}</h2>
+              <p className="modal-message">{t("Resolução interna (upscaling)")}</p>
+            </header>
+
+            {pcsx2 ? (
+              <>
+                {pcsx2.running && (
+                  <p className="notice notice--warning" role="status">
+                    {t("Feche o PCSX2 para alterar os gráficos.")}
+                  </p>
+                )}
+                <div
+                  className="pcsx2-scale"
+                  role="group"
+                  aria-label={t("Resolução interna (upscaling)")}
+                >
+                  {[1, 2, 3, 4, 5, 6].map((scale) => (
+                    <button
+                      key={scale}
+                      type="button"
+                      className={`chip chip--button ${
+                        pcsx2.upscaleMultiplier === scale ? "chip--active" : ""
+                      }`}
+                      data-focusable
+                      aria-pressed={pcsx2.upscaleMultiplier === scale}
+                      onClick={() =>
+                        setPcsx2({ ...pcsx2, upscaleMultiplier: scale })
+                      }
+                    >
+                      {scale}x{scale === 1 ? ` (${t("Nativo")})` : ""}
+                    </button>
+                  ))}
+                </div>
+                <p className="modal-hint">
+                  {t("Aumentar a resolução interna melhora a imagem, mas pesa mais na GPU.")}{" "}
+                  {t("3x–4x costuma dar um bom ganho de imagem.")}
+                </p>
+                <p className="modal-hint">{t("A mudança vale para todos os jogos PCSX2.")}</p>
+                <code className="modal-path">{t("Arquivo: {path}", { path: pcsx2.path })}</code>
+              </>
+            ) : (
+              <p className="modal-hint">
+                {t("Não foi possível ler os gráficos do PCSX2")}
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                data-focusable
+                data-modal-close
+                disabled={pcsx2Saving}
+                onClick={() => setPcsx2Open(false)}
+              >
+                {t("Cancelar")}
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                data-focusable
+                disabled={!pcsx2 || pcsx2.running || pcsx2Saving}
+                onClick={() => void savePcsx2Graphics()}
+              >
+                {pcsx2Saving ? t("Salvando…") : t("Aplicar upscaling")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {installTarget && (

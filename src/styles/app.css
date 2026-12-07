@@ -4568,6 +4568,17 @@
   gap: 8px;
 }
 
+.pcsx2-graphics {
+  max-width: min(560px, 92vw);
+}
+
+.pcsx2-scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+
 .runners__spin {
   animation: runners-spin 900ms linear infinite;
 }

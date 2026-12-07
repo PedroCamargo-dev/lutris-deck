@@ -19,6 +19,7 @@ use lutris_core::model::{
 };
 use lutris_core::genres::{self, GenreProgress};
 use lutris_core::paths::LutrisPaths;
+use lutris_core::pcsx2::{self, Pcsx2Graphics};
 use lutris_core::playtime::{self, PlaytimePreview, PlaytimeSyncResult};
 use lutris_core::runners::{
     self, InstallHealth, Preflight, RunnerDone, RunnerDoneStatus, RunnerPhase, RunnerProgress,
@@ -523,6 +524,19 @@ fn get_last_session() -> Option<SessionRecord> {
 #[tauri::command]
 fn get_session_stats(game_id: i64) -> Result<SessionStats> {
     session_stats(&sessions_path(), &playtime::ledger_path(), game_id)
+}
+
+#[tauri::command]
+fn get_pcsx2_graphics() -> Result<Pcsx2Graphics> {
+    let path = pcsx2::config_path();
+    pcsx2::read_graphics(&path, pcsx2::running())
+}
+
+#[tauri::command]
+fn save_pcsx2_graphics(upscale_multiplier: u8) -> Result<Pcsx2Graphics> {
+    let path = pcsx2::config_path();
+    let backup_dir = LutrisPaths::deck_data_dir().join("backups");
+    pcsx2::save_graphics(&path, &backup_dir, upscale_multiplier, pcsx2::running())
 }
 
 #[tauri::command]
@@ -1533,6 +1547,8 @@ pub fn run() {
             get_session_stats,
             playtime_preview,
             sync_playtime,
+            get_pcsx2_graphics,
+            save_pcsx2_graphics,
             set_cover,
             add_local_game,
             add_rom_game,

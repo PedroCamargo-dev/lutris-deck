@@ -30,6 +30,7 @@ import type {
   LaunchResponse,
   LutrisSearchResult,
   NewGameInput,
+  Pcsx2Graphics,
   PlaytimePreview,
   PlaytimeSyncResult,
   Preflight,
@@ -303,6 +304,17 @@ const demoPendingPlaytime = new Map<number, { ms: number; lastEndedAt: number }>
   [demoGames[0]?.id ?? 1, { ms: 2 * 3_600_000 + 15 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 86_400 }],
   [demoGames[2]?.id ?? 3, { ms: 45 * 60_000, lastEndedAt: Math.floor(Date.now() / 1000) - 3 * 86_400 }],
 ]);
+
+let demoPcsx2Multiplier = 1;
+
+function demoPcsx2Graphics(): Pcsx2Graphics {
+  return {
+    path: "~/.config/PCSX2/inis/PCSX2.ini",
+    exists: true,
+    running: false,
+    upscaleMultiplier: demoPcsx2Multiplier,
+  };
+}
 
 function demoPlaytimePreview(): PlaytimePreview[] {
   const rows: PlaytimePreview[] = [];
@@ -661,6 +673,23 @@ export const api = {
       return demoSyncPlaytime();
     }
     return invoke<PlaytimeSyncResult>("sync_playtime");
+  },
+
+  async pcsx2Graphics(): Promise<Pcsx2Graphics> {
+    if (isDemo) {
+      await wait(120);
+      return demoPcsx2Graphics();
+    }
+    return invoke<Pcsx2Graphics>("get_pcsx2_graphics");
+  },
+
+  async savePcsx2Graphics(upscaleMultiplier: number): Promise<Pcsx2Graphics> {
+    if (isDemo) {
+      await wait(200);
+      demoPcsx2Multiplier = upscaleMultiplier;
+      return demoPcsx2Graphics();
+    }
+    return invoke<Pcsx2Graphics>("save_pcsx2_graphics", { upscaleMultiplier });
   },
 
   async configSchema(force = false): Promise<SchemaResponse> {

@@ -313,6 +313,14 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
 - [x] Runner sem catálogo (ex.: PPSSPP no Lutris 0.5.22) fica desabilitado com
       aviso; instalar/atualizar continua abrindo o Lutris.
 
+### 7.6 — Gráficos do PCSX2 (concluído em 2026-12-07; 0.11.0)
+
+- [x] Painel **PCSX2 → Gráficos** na tela de runners.
+- [x] Upscaling 1x–6x em `[EmuCore/GS] upscale_multiplier` do `PCSX2.ini`.
+- [x] Backup `0600`, escrita atômica, rollback e bloqueio com o PCSX2 aberto;
+      demais chaves/comentários preservados.
+- [x] Caminho nativo e Flatpak do `PCSX2.ini`.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.

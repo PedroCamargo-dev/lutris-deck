@@ -226,6 +226,14 @@ export interface PlaytimePreview {
   lastEndedAt: number | null;
 }
 
+/** Configuração gráfica do PCSX2 (PCSX2.ini). */
+export interface Pcsx2Graphics {
+  path: string;
+  exists: boolean;
+  running: boolean;
+  upscaleMultiplier: number;
+}
+
 /** Resultado do sync de playtime. */
 export interface PlaytimeSyncResult {
   games: number;
