@@ -49,7 +49,7 @@ fn main() {
         game.name, game.slug, game.year, game.cover_path
     );
 
-    match igdb::find_cover(&credentials, &game.name, game.year) {
+    match igdb::find_cover(&credentials, &game.name, game.year, game.platform.as_deref()) {
         Ok(url) => {
             println!("cover_url={url}");
             let backup = LutrisPaths::deck_data_dir().join("backups/coverart");
@@ -58,6 +58,7 @@ fn main() {
                 &game.slug,
                 &game.name,
                 game.year,
+                game.platform.as_deref(),
                 &backup,
             ) {
                 Ok(path) => println!("saved_cover={}", path.display()),

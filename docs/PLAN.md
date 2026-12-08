@@ -352,6 +352,17 @@ sha256sum /tmp/lutris-deck-smoke/lutris/system.yml \
       `images.igdb.com`; a arte aplicada aparece na hora.
 - [x] Sem download automático e sem escrita no `pga.db`.
 
+### 7.9 — Controle e arte (concluído em 2026-12-08; 0.13.2)
+
+- [x] **D-pad** tratado como botões e como eixos do hat; toque rápido não se
+      perde (latch) e o repeat continua valendo para segurar.
+- [x] Nas bordas da prateleira, esquerda/direita não jogam mais o foco para a
+      toolbar; subir/descer continuam saindo para a tela.
+- [x] Match do IGDB por **plataforma** (Windows/PS2/PS3/PS4/Linux), além de
+      ano e similaridade, para não trocar God of War 2018 com os do PS2.
+- [x] Fundos do palco usam arte larga nativa quando existe; fontes minúsculas
+      caem na capa ambiente em vez de serem ampliadas.
+
 ## Regras do projeto
 
 1. Nunca perder dados: backup + escrita atômica + undo.

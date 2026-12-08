@@ -920,7 +920,13 @@ export default function App() {
         }
         if (current.route === "library" && current.zone === "grid") {
           if (gridRef.current?.move(message.direction)) return;
-          moveFocus(message.direction);
+          const active = document.activeElement as HTMLElement | null;
+          const inShelf = Boolean(active?.closest(".library-shelf"));
+          // Nas bordas da prateleira, esquerda/direita não devem jogar o foco
+          // para a toolbar; subir/descer continua saindo para a tela.
+          if (!inShelf || message.direction === "up" || message.direction === "down") {
+            moveFocus(message.direction);
+          }
           return;
         }
         moveFocus(message.direction);

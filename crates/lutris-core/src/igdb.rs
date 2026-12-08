@@ -44,15 +44,20 @@ struct CachedToken {
 
 #[derive(Debug, Deserialize)]
 struct IgdbGame {
-    #[allow(dead_code)]
     name: Option<String>,
     first_release_date: Option<i64>,
     cover: Option<IgdbCover>,
+    platforms: Option<Vec<IgdbPlatform>>,
 }
 
 #[derive(Debug, Deserialize)]
 struct IgdbCover {
     url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct IgdbPlatform {
+    name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -98,12 +103,12 @@ impl IgdbDetails {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct IgdbImage {
     url: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct IgdbDetailsGame {
     id: i64,
     name: Option<String>,
@@ -113,6 +118,7 @@ struct IgdbDetailsGame {
     first_release_date: Option<i64>,
     artworks: Option<Vec<IgdbImage>>,
     screenshots: Option<Vec<IgdbImage>>,
+    platforms: Option<Vec<IgdbPlatform>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -123,7 +129,7 @@ struct CachedDetails {
     details: IgdbDetails,
 }
 
-const DETAILS_CACHE_VERSION: u32 = 1;
+const DETAILS_CACHE_VERSION: u32 = 2;
 const DETAILS_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
 const DETAILS_NOT_FOUND_TTL_SECONDS: i64 = 7 * 24 * 60 * 60;
 
@@ -279,9 +285,14 @@ fn token(credentials: &IgdbCredentials) -> Result<String> {
     Ok(access_token)
 }
 
-pub fn find_cover(credentials: &IgdbCredentials, name: &str, year: Option<i64>) -> Result<String> {
+pub fn find_cover(
+    credentials: &IgdbCredentials,
+    name: &str,
+    year: Option<i64>,
+    platform: Option<&str>,
+) -> Result<String> {
     let body = format!(
-        "search \"{}\"; fields name,cover.url,first_release_date; limit 10;",
+        "search \"{}\"; fields name,cover.url,first_release_date,platforms.name; limit 20;",
         escape_query(name)
     );
     let access_token = token(credentials)?;
@@ -312,19 +323,25 @@ pub fn find_cover(credentials: &IgdbCredentials, name: &str, year: Option<i64>) 
         .into_json()
         .map_err(|error| LutrisError::Config(format!("resposta inválida do IGDB: {error}")))?;
 
-    let mut best: Option<(i32, String)> = None;
+    let mut best: Option<(f64, String)> = None;
     for game in games {
         let Some(cover) = game.cover.and_then(|cover| cover.url) else {
             continue;
         };
+        let similarity = token_similarity(name, game.name.as_deref().unwrap_or(""));
+        if similarity < 0.6 {
+            continue;
+        }
         let release_year = game
             .first_release_date
             .map(|stamp| 1970 + stamp / 31_556_952);
-        let score = match (year, release_year) {
-            (Some(wanted), Some(found)) if wanted == found => 2,
-            (Some(_), Some(_)) => 0,
-            _ => 1,
+        let year_bonus = match (year, release_year) {
+            (Some(wanted), Some(found)) if wanted == found => 2.0,
+            (Some(_), Some(_)) => continue,
+            _ => 0.0,
         };
+        let score =
+            similarity * 2.0 + year_bonus + platform_bonus(platform, game.platforms.as_deref());
         if best.as_ref().map_or(true, |(current, _)| score > *current) {
             best = Some((score, cover));
         }
@@ -336,7 +353,13 @@ pub fn find_cover(credentials: &IgdbCredentials, name: &str, year: Option<i64>) 
     Ok(normalize_cover_url(&cover))
 }
 
-pub fn details(name: &str, year: Option<i64>, slug: &str, cache_dir: &Path) -> IgdbDetails {
+pub fn details(
+    name: &str,
+    year: Option<i64>,
+    platform: Option<&str>,
+    slug: &str,
+    cache_dir: &Path,
+) -> IgdbDetails {
     let Some((credentials, _)) = discover() else {
         return IgdbDetails::unavailable();
     };
@@ -355,7 +378,7 @@ pub fn details(name: &str, year: Option<i64>, slug: &str, cache_dir: &Path) -> I
         }
     }
 
-    match fetch_details(&credentials, name, year) {
+    match fetch_details(&credentials, name, year, platform) {
         Ok(Some(details)) => {
             write_details_cache(&cache, &details);
             details
@@ -373,9 +396,10 @@ fn fetch_details(
     credentials: &IgdbCredentials,
     name: &str,
     year: Option<i64>,
+    platform: Option<&str>,
 ) -> Result<Option<IgdbDetails>> {
     let body = format!(
-        "search \"{}\"; fields name,summary,rating,aggregated_rating,first_release_date,artworks.url,screenshots.url; limit 30;",
+        "search \"{}\"; fields name,summary,rating,aggregated_rating,first_release_date,artworks.url,screenshots.url,platforms.name; limit 30;",
         escape_query(name)
     );
     let access_token = token(credentials)?;
@@ -403,13 +427,14 @@ fn fetch_details(
     let games: Vec<IgdbDetailsGame> = response
         .into_json()
         .map_err(|error| LutrisError::Config(format!("resposta inválida do IGDB: {error}")))?;
-    Ok(pick_details(games, name, year))
+    Ok(pick_details(games, name, year, platform))
 }
 
 fn pick_details(
     games: Vec<IgdbDetailsGame>,
     name: &str,
     year: Option<i64>,
+    platform: Option<&str>,
 ) -> Option<IgdbDetails> {
     let mut best: Option<(f64, IgdbDetailsGame)> = None;
     for game in games {
@@ -420,12 +445,15 @@ fn pick_details(
         let release_year = game
             .first_release_date
             .map(|stamp| 1970 + stamp / 31_556_952);
-        let score = match (year, release_year) {
-            (Some(wanted), Some(found)) if wanted == found => similarity + 0.2,
+        let series_bonus = match (year, release_year) {
+            (Some(wanted), Some(found)) if wanted == found => 0.2,
             (Some(_), Some(_)) => continue,
-            (Some(_), None) => similarity - 0.1,
-            _ => similarity,
+            (Some(_), None) => -0.1,
+            _ => 0.0,
         };
+        let score = similarity
+            + series_bonus
+            + platform_bonus(platform, game.platforms.as_deref()) * 0.3;
         if best.as_ref().map_or(true, |(current, _)| score > *current) {
             best = Some((score, game));
         }
@@ -457,6 +485,24 @@ fn pick_details(
         artwork,
         screenshots,
     })
+}
+
+fn platform_bonus(platform: Option<&str>, platforms: Option<&[IgdbPlatform]>) -> f64 {
+    let (Some(wanted), Some(platforms)) = (platform, platforms) else {
+        return 0.0;
+    };
+    let wanted = wanted.trim().to_lowercase();
+    if wanted.is_empty() || platforms.is_empty() {
+        return 0.0;
+    }
+    let matched = platforms
+        .iter()
+        .filter_map(|platform| platform.name.as_deref())
+        .any(|name| {
+            let name = name.to_lowercase();
+            !name.is_empty() && (name.contains(&wanted) || wanted.contains(&name))
+        });
+    if matched { 3.0 } else { -1.0 }
 }
 
 fn token_similarity(left: &str, right: &str) -> f64 {
@@ -557,6 +603,7 @@ pub fn fetch_cover(
     slug: &str,
     name: &str,
     year: Option<i64>,
+    platform: Option<&str>,
     backup_dir: &Path,
 ) -> Result<PathBuf> {
     let (credentials, _) = discover().ok_or_else(|| {
@@ -565,7 +612,7 @@ pub fn fetch_cover(
                 .into(),
         )
     })?;
-    let url = find_cover(&credentials, name, year)?;
+    let url = find_cover(&credentials, name, year, platform)?;
     let bytes = download_image(&url, "a capa")?;
 
     let temp = std::env::temp_dir().join(format!(
@@ -587,6 +634,7 @@ pub fn fetch_banner(
     slug: &str,
     name: &str,
     year: Option<i64>,
+    platform: Option<&str>,
     source_url: Option<&str>,
     backup_dir: &Path,
 ) -> Result<PathBuf> {
@@ -598,7 +646,7 @@ pub fn fetch_banner(
             url.to_string()
         }
         None => {
-            let details = details(name, year, slug, cache_dir);
+            let details = details(name, year, platform, slug, cache_dir);
             match details.state {
                 IgdbDetailsState::Unavailable => {
                     return Err(LutrisError::Config(
@@ -706,7 +754,15 @@ mod tests {
             screenshots: Some(vec![IgdbImage {
                 url: Some("//images.igdb.com/igdb/image/upload/t_screenshot_med/shot.jpg".into()),
             }]),
+            platforms: None,
         }
+    }
+
+    fn on_platform(mut game: IgdbDetailsGame, platform: &str) -> IgdbDetailsGame {
+        game.platforms = Some(vec![IgdbPlatform {
+            name: Some(platform.into()),
+        }]);
+        game
     }
 
     #[test]
@@ -718,6 +774,7 @@ mod tests {
             ],
             "God Of War",
             Some(2005),
+            None,
         )
         .unwrap();
         assert_eq!(picked.igdb_id, Some(2));
@@ -737,10 +794,23 @@ mod tests {
             vec![details_game(1, "God of War II", 2007)],
             "God Of War",
             Some(2005),
+            None,
         );
         assert!(picked.is_none());
         assert!(token_similarity("Celeste", "Hollow Knight") < 0.6);
         assert!(token_similarity("God Of War", "God of War") > 0.99);
+    }
+
+    #[test]
+    fn details_use_platform_when_year_is_unknown() {
+        let games = vec![
+            on_platform(details_game(1, "God of War", 2018), "PC (Microsoft Windows)"),
+            on_platform(details_game(2, "God of War", 2005), "PlayStation 2"),
+        ];
+        let pc = pick_details(games.clone(), "God Of War", None, Some("Windows")).unwrap();
+        assert_eq!(pc.igdb_id, Some(1));
+        let ps2 = pick_details(games, "God Of War", None, Some("Sony PlayStation 2")).unwrap();
+        assert_eq!(ps2.igdb_id, Some(2));
     }
 
     #[test]

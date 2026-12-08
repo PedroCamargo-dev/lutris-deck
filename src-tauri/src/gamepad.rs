@@ -88,6 +88,7 @@ fn run(app: AppHandle, state: GamepadState) {
     let mut axis_x = 0.0_f32;
     let mut axis_y = 0.0_f32;
     let mut dpad_state = DPad::default();
+    let mut dpad_latch: Option<&'static str> = None;
     let mut guide_since: Option<Instant> = None;
     let mut guide_consumed = false;
 
@@ -124,6 +125,7 @@ fn run(app: AppHandle, state: GamepadState) {
                     axis_x = 0.0;
                     axis_y = 0.0;
                     dpad_state = DPad::default();
+                    dpad_latch = None;
                     refresh_status(&gilrs, &state.status, &app);
                     if !state.status.lock().unwrap().connected {
                         let _ = app.emit("gamepad://event", GamepadMessage::Disconnected);
@@ -144,6 +146,9 @@ fn run(app: AppHandle, state: GamepadState) {
                         );
                     } else if let Some(direction) = dpad_press(button) {
                         dpad_state.set(direction, true);
+                        // Um toque rápido pode chegar junto com o release no
+                        // mesmo lote; o latch garante que ele não se perca.
+                        dpad_latch = Some(direction);
                     }
                 }
                 EventType::ButtonReleased(button, _) => {
@@ -188,13 +193,16 @@ fn run(app: AppHandle, state: GamepadState) {
             axis_y = 0.0;
             nav.reset();
             dpad_state = DPad::default();
+            dpad_latch = None;
         } else {
             let direction = axis_direction(axis_x, axis_y)
+                .or(dpad_latch)
                 .or_else(|| dpad_state.direction())
                 .map(str::to_string);
             if let Some(direction) = nav.input(direction.as_deref()) {
                 emit_nav(&app, &direction);
             }
+            dpad_latch = None;
         }
 
         std::thread::sleep(Duration::from_millis(if paused { 30 } else { 8 }));
